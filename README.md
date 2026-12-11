@@ -1,4 +1,4 @@
-# discordjs-bot-starter
+# YGODB Discord Bot
 
 A starter template for NodeJS (ES6) discord bots
 
