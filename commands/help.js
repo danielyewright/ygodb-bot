@@ -1,0 +1,43 @@
+import { EmbedBuilder, MessageFlags, SlashCommandBuilder } from 'discord.js';
+
+export const data = new SlashCommandBuilder()
+  .setName('help')
+  .setDescription('List Deckard commands and learn how to browse card artwork.');
+
+export async function execute(interaction) {
+  const commands = [...interaction.client.commands.values()]
+    .map(command => command.data.toJSON())
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const listing = commands.map(command => {
+    const options = (command.options ?? []).map(option => {
+      const usage = `${option.name}:<value>`;
+      return option.required ? usage : `[${usage}]`;
+    });
+    return `\`/${[command.name, ...options].join(' ')}\` — ${command.description}`;
+  }).join('\n');
+
+  const embed = new EmbedBuilder()
+    .setTitle('Deckard Help')
+    .setColor(0x9b6de3)
+    .setDescription(listing)
+    .addFields(
+      {
+        name: 'Look up a card',
+        value: 'Use `/card card_id:08379983` to look up Lunalight Gold Leo. '
+          + 'Enter a 1–8 digit card passcode; leading zeroes are supported. '
+          + 'Name lookup is not currently supported. '
+          + 'Deckard displays the card details and artwork when available.',
+      },
+      {
+        name: 'Browse alternate artwork',
+        value: 'Cards with multiple images show **Previous artwork** and **Next artwork** buttons. '
+          + 'They cycle through the images and wrap at either end. '
+          + 'The footer shows your current artwork number. '
+          + 'Only the person who ran `/card` can use its buttons. '
+          + 'Controls disable after two minutes; run `/card` again to start a new session.',
+      },
+    )
+    .setFooter({ text: 'Only you can see this help. Square brackets mark optional inputs.' });
+
+  await interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
+}
