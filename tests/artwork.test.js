@@ -47,14 +47,15 @@ function button(customId, userId = 'owner') {
   return { interaction, responses };
 }
 
-test('artwork buttons cycle both directions, wrap, and replace old attachments', async () => {
+test('artwork buttons disable at the boundaries and replace old attachments', async () => {
   const { handlers, replies, config } = await session();
   assert.equal(config.componentType, ComponentType.Button);
   assert.equal(config.time, 120000);
   assert.equal(config.filter({ customId: 'other' }), false);
   assert.equal(replies[0].components[0].toJSON().components.length, 2);
   assert.match(replies[0].embeds[0].toJSON().footer.text, /Artwork 2\/3/);
-  for (const [id, position] of [['card:next', 3], ['card:next', 1], ['card:previous', 3]]) {
+  assert.deepEqual(replies[0].components[0].toJSON().components.map(component => component.disabled), [false, false]);
+  for (const [id, position] of [['card:next', 3], ['card:previous', 2], ['card:previous', 1]]) {
     const click = button(id);
     await handlers.collect(click.interaction);
     assert.equal(click.interaction.deferred, true);
@@ -62,6 +63,8 @@ test('artwork buttons cycle both directions, wrap, and replace old attachments',
     assert.match(reply.embeds[0].toJSON().footer.text, new RegExp(`Artwork ${position}/3`));
     assert.deepEqual(reply.attachments, []);
     assert.equal(reply.files.length, 1);
+    assert.deepEqual(reply.components[0].toJSON().components.map(component => component.disabled),
+      [position === 1, position === 3]);
   }
 });
 
@@ -73,6 +76,45 @@ test('only the original requester can use artwork controls', async () => {
   assert.equal(loads, 0);
   assert.equal(replies.length, 1);
   assert.equal(click.responses[0].flags, MessageFlags.Ephemeral);
+});
+
+test('stale clicks at either boundary are acknowledged without loading or editing', async () => {
+  const selected = [];
+  const { handlers, replies } = await session(async (value, { artworkIndex }) => {
+    selected.push(artworkIndex);
+    return { card: value, artworkIndex, image: Buffer.from('art') };
+  });
+  await handlers.collect(button('card:previous').interaction);
+  const firstCount = replies.length;
+  const previous = button('card:previous');
+  await handlers.collect(previous.interaction);
+  assert.equal(previous.interaction.deferred, true);
+  assert.equal(replies.length, firstCount);
+  await handlers.collect(button('card:next').interaction);
+  await handlers.collect(button('card:next').interaction);
+  const lastCount = replies.length;
+  const next = button('card:next');
+  await handlers.collect(next.interaction);
+  assert.equal(next.interaction.deferred, true);
+  assert.equal(replies.length, lastCount);
+  assert.deepEqual(selected, [0, 1, 2]);
+});
+
+test('a card initially showing its first or last image has correct disabled controls', async () => {
+  for (const index of [0, 2]) {
+    let reply;
+    await execute({
+      user: { id: 'owner' },
+      deferReply: async () => undefined,
+      options: { getString: () => String(card.id) },
+      editReply: async payload => {
+        reply = payload;
+        return { createMessageComponentCollector: () => ({ on: () => undefined }) };
+      },
+    }, async () => ({ card, artworkIndex: index, image: Buffer.from('art') }));
+    assert.deepEqual(reply.components[0].toJSON().components.map(component => component.disabled),
+      [index === 0, index === 2]);
+  }
 });
 
 test('rapid clicks are acknowledged immediately and processed sequentially', async () => {
@@ -97,8 +139,8 @@ test('rapid clicks are acknowledged immediately and processed sequentially', asy
   assert.equal(second.interaction.deferred, true);
   release();
   await Promise.all([firstTask, secondTask]);
-  assert.deepEqual(selected, [2, 0]);
-  assert.match(replies.at(-1).embeds[0].toJSON().footer.text, /Artwork 1\/3/);
+  assert.deepEqual(selected, [2]);
+  assert.match(replies.at(-1).embeds[0].toJSON().footer.text, /Artwork 3\/3/);
 });
 
 test('expired controls are disabled after any pending edit finishes', async () => {

@@ -31,7 +31,7 @@ export async function execute(interaction) {
       {
         name: 'Browse alternate artwork',
         value: 'Cards with multiple images show **Previous artwork** and **Next artwork** buttons. '
-          + 'They cycle through the images and wrap at either end. '
+          + 'Previous disables at the first image; Next disables at the last image. '
           + 'The footer shows your current artwork number. '
           + 'Only the person who ran `/card` can use its buttons. '
           + 'Controls disable after two minutes; run `/card` again to start a new session.',

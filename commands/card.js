@@ -51,12 +51,12 @@ export function cardEmbed(card) {
   return embed;
 }
 
-function artworkButtons(disabled = false) {
+function artworkButtons(index, count, disabled = false) {
   return new ActionRowBuilder().addComponents(
     new ButtonBuilder().setCustomId('card:previous').setLabel('Previous artwork')
-      .setStyle(ButtonStyle.Secondary).setDisabled(disabled),
+      .setStyle(ButtonStyle.Secondary).setDisabled(disabled || index === 0),
     new ButtonBuilder().setCustomId('card:next').setLabel('Next artwork')
-      .setStyle(ButtonStyle.Secondary).setDisabled(disabled),
+      .setStyle(ButtonStyle.Secondary).setDisabled(disabled || index === count - 1),
   );
 }
 
@@ -74,7 +74,7 @@ function artworkReply(result) {
   return {
     content: result.imageUnavailable ? 'The card image is currently unavailable.' : null,
     embeds: [embed], files, attachments: [],
-    components: count > 1 ? [artworkButtons()] : [],
+    components: count > 1 ? [artworkButtons(result.artworkIndex, count)] : [],
     allowedMentions: { parse: [] },
   };
 }
@@ -99,7 +99,8 @@ function collectArtworkButtons(message, interaction, result, loadArtwork) {
       pending = pending.catch(() => undefined).then(async () => {
         if (expired) return;
         const count = result.card.images.length;
-        const next = (index + (button.customId === 'card:next' ? 1 : -1) + count) % count;
+        const next = index + (button.customId === 'card:next' ? 1 : -1);
+        if (next < 0 || next >= count) return;
         const artwork = await loadArtwork(result.card, { artworkIndex: next });
         await interaction.editReply(artworkReply(artwork));
         index = next;
@@ -122,7 +123,7 @@ function collectArtworkButtons(message, interaction, result, loadArtwork) {
     expired = true;
     try {
       await pending.catch(() => undefined);
-      await interaction.editReply({ components: [artworkButtons(true)] });
+      await interaction.editReply({ components: [artworkButtons(index, result.card.images.length, true)] });
     }
     catch (error) {
       logger.warn('Unable to disable artwork buttons', { cardId: result.card.id, error: error.message });
