@@ -96,10 +96,19 @@ category, monster type/traits or spell/trap subtype, attribute, archetype, and
 applicable ATK, DEF, level, rank, Link, and Pendulum details.
 
 Cards with multiple images include **Previous artwork** and **Next artwork**
-buttons. Previous disables at the first image and Next disables at the last image;
-navigation does not wrap. The embed footer shows the current artwork number.
-Only the user who requested the card can use its controls;
-the buttons disable after two minutes. Cards with one or no images have no buttons.
+buttons:
+
+- At the **first image**, **Previous artwork** is disabled.
+- At the **last image**, **Next artwork** is disabled.
+- Between the first and last images, both buttons are enabled.
+
+Navigation stops at the ends of the list instead of wrapping around. Moving away
+from either end re-enables the corresponding button. The embed footer shows the
+current artwork number.
+
+Only the user who requested the card can use its controls. Both buttons disable
+after two minutes, regardless of the current image. Cards with one or no images
+have no buttons.
 
 The initial artwork prefers an image whose ID matches the card passcode.
 Alternate images reuse the same download, fallback, and caching behavior.
