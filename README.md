@@ -157,12 +157,13 @@ is sent. `localhost` refers to the machine running Deckard.
 | Command | Behavior |
 | --- | --- |
 | `/card card:…` | Type a name and select a suggestion, or enter a 1–8 digit passcode, to display card details and artwork |
+| `/banlist current`, `list`, `snapshot`, or `card` | Look up current TCG/OCG restrictions, snapshot history, or an individual card's status |
 | `/hello` or `/hello name:Yugi` | Sends a private greeting |
 | `/help` | Privately lists loaded commands and explains card lookup and alternate artwork controls |
 
 `/help` builds its command list from Deckard's loaded modules, including required
-and optional inputs. It includes a `/card` passcode example and explains artwork
-navigation, requester-only buttons, and their two-minute expiration.
+and optional inputs. It includes `/card` and `/banlist` examples and explains
+artwork navigation, requester-only buttons, and the configured inactivity timeout.
 
 ### Card lookup and alternate artwork
 
@@ -201,6 +202,12 @@ passcode lookup remains available for cards already cached locally.
 The command defers its reply before fetching data, then displays the card text,
 category, monster type/traits or spell/trap subtype, attribute, archetype, and
 applicable ATK, DEF, level, rank, Link, and Pendulum details.
+
+When the API includes banlist data, the embed also shows **TCG banlist** and
+**OCG banlist** fields with the reported restriction, allowed copies, and effective
+date when available. Missing restriction data is not treated as Unlimited. See
+[Banlist lookups and restriction statuses](#banlist-lookups-and-restriction-statuses)
+for the status definitions and dedicated lookup commands.
 
 Cards with multiple images include **Previous artwork** and **Next artwork**
 buttons:
@@ -321,9 +328,69 @@ retries its filename under `YGODB_IMAGE_BASE_URL`: in production, this becomes
 `https://ygodb.danielywright.cloud/images/cards/8379983.jpg`; with the local default,
 it becomes `http://localhost:5173/images/cards/8379983.jpg`.
 
-Card data is cached for 24 hours in `.cache/cards/`. Successful images are
+Card data is cached for 24 hours in `.cache/cards/`, or one minute when the card
+response contains banlist data so restrictions refresh promptly. Successful images are
 cached by source URL, including fallback images. The cache directory is ignored
 by Git.
+
+### Banlist lookups and restriction statuses
+
+`/banlist` uses the same `YGODB_API_BASE_URL` as `/card`. No additional environment
+variable is required. Choose one of these subcommands:
+
+| Lookup | Required options | Optional options | Example |
+| --- | --- | --- | --- |
+| `current` | `format` (`TCG` or `OCG`) | `page` | `/banlist current format:TCG page:2` |
+| `list` | None | `format`, `page` | `/banlist list format:OCG` |
+| `snapshot` | `id` (snapshot ID) | `page` | `/banlist snapshot id:1 page:2` |
+| `card` | `card` (autocomplete selection or passcode) | `format` | `/banlist card card:08379983 format:TCG` |
+
+- **Current:** displays the API's latest effective snapshot for the selected
+  format. Future snapshots do not become current before their effective date.
+- **List:** shows available snapshots, their IDs, formats, effective dates, entry
+  counts, and unresolved counts. Omit `format` to include both formats.
+- **Snapshot:** displays entries from a specific snapshot. Use an ID from
+  `/banlist list`; snapshot IDs are different from card passcodes.
+- **Card:** reports current restrictions for an individual card. Type at least
+  two letters of a name and select an autocomplete suggestion, or enter its
+  1–8 digit passcode directly. Omit `format` to show both TCG and OCG.
+
+`current`, `list`, and `snapshot` show **10 results per page**, starting at page 1.
+Run the lookup again with `page:2`, `page:3`, and so on to browse. Current and
+snapshot lookups show the total page count; an empty page reports no entries.
+Snapshots display their official source link and fetch time when available.
+Unresolved entries keep their source names even when a card passcode could not
+be matched.
+
+The API's restriction statuses are displayed consistently by `/card` and
+`/banlist card`:
+
+| API status | Display | Allowed copies reported by the API |
+| --- | --- | --- |
+| `forbidden` | Forbidden | 0 |
+| `limited` | Limited | 1 |
+| `semi_limited` | Semi-limited | 2 |
+| `unlimited` | Unlimited | 3 |
+| `unknown` | Unknown | Not determined |
+
+**Unknown does not mean Unlimited.** The API may report Unknown because no
+effective snapshot exists, source entries remain unresolved, format availability
+is unverified, or the card is not a released playable card. Deckard displays the
+reported reason instead of inferring that an unlisted card is unrestricted.
+Effective dates identify when a snapshot's restrictions apply; fetch times
+identify when the API retrieved its source data.
+
+Banlist responses are cached in memory for one minute. The endpoints used are:
+
+| Lookup | API request relative to `YGODB_API_BASE_URL` |
+| --- | --- |
+| Current | `GET banlists/current/{format}?offset=0&limit=10` |
+| Snapshots | `GET banlists?offset=0&limit=10` (optional `format=TCG` or `OCG`) |
+| Snapshot entries | `GET banlists/{id}?offset=0&limit=10` |
+| Card restrictions | `GET cards/{card_id}/banlists` |
+
+After adding `/banlist`, re-register commands using the deployment instructions
+below and restart Deckard.
 
 ## Command registration
 
@@ -373,11 +440,12 @@ when a new feature needs them.
 
 ```sh
 npm run lint
-node --test tests/bot.test.js tests/card.test.js tests/artwork.test.js tests/autocomplete.test.js tests/config.test.js
+node --test tests/bot.test.js tests/card.test.js tests/artwork.test.js tests/autocomplete.test.js tests/config.test.js tests/banlist.test.js
 ```
 
 The lint script applies ESLint fixes. Tests cover loaders, interaction error
-handling, deployment scopes, autocomplete, API responses, image fallback/caching, and artwork
+handling, deployment scopes, autocomplete, banlist lookups and restriction statuses,
+API responses, image fallback/caching, and artwork
 navigation. They use temporary caches and mocks; they do not log into Discord or
 register commands.
 
