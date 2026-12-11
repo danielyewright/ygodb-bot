@@ -106,9 +106,10 @@ Navigation stops at the ends of the list instead of wrapping around. Moving away
 from either end re-enables the corresponding button. The embed footer shows the
 current artwork number.
 
-Only the user who requested the card can use its controls. Both buttons disable
-after two minutes, regardless of the current image. Cards with one or no images
-have no buttons.
+Only the user who requested the card can use its controls. Each Previous or Next
+click by that user restarts the two-minute inactivity timer. Both buttons disable
+after two minutes without a click, regardless of the current image. Clicks from
+other users do not extend the session. Cards with one or no images have no buttons.
 
 The initial artwork prefers an image whose ID matches the card passcode.
 Alternate images reuse the same download, fallback, and caching behavior.

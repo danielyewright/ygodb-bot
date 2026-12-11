@@ -88,6 +88,7 @@ function collectArtworkButtons(message, interaction, result, loadArtwork) {
   let index = result.artworkIndex;
   let pending = Promise.resolve();
   let expired = false;
+  let replyInteraction = interaction;
 
   collector.on('collect', async button => {
     try {
@@ -95,14 +96,16 @@ function collectArtworkButtons(message, interaction, result, loadArtwork) {
         await button.reply({ content: 'Run /card to browse artwork on your own card.', flags: MessageFlags.Ephemeral });
         return;
       }
+      if (!expired) collector.resetTimer({ time: 120000 });
       await button.deferUpdate();
+      replyInteraction = button;
       pending = pending.catch(() => undefined).then(async () => {
         if (expired) return;
         const count = result.card.images.length;
         const next = index + (button.customId === 'card:next' ? 1 : -1);
         if (next < 0 || next >= count) return;
         const artwork = await loadArtwork(result.card, { artworkIndex: next });
-        await interaction.editReply(artworkReply(artwork));
+        await button.editReply(artworkReply(artwork));
         index = next;
       });
       await pending;
@@ -123,7 +126,7 @@ function collectArtworkButtons(message, interaction, result, loadArtwork) {
     expired = true;
     try {
       await pending.catch(() => undefined);
-      await interaction.editReply({ components: [artworkButtons(index, result.card.images.length, true)] });
+      await replyInteraction.editReply({ components: [artworkButtons(index, result.card.images.length, true)] });
     }
     catch (error) {
       logger.warn('Unable to disable artwork buttons', { cardId: result.card.id, error: error.message });

@@ -34,7 +34,8 @@ export async function execute(interaction) {
           + 'Previous disables at the first image; Next disables at the last image. '
           + 'The footer shows your current artwork number. '
           + 'Only the person who ran `/card` can use its buttons. '
-          + 'Controls disable after two minutes; run `/card` again to start a new session.',
+          + 'Each click restarts a two-minute inactivity timer. Controls disable after two minutes without a click; '
+          + 'run `/card` again to start a new session.',
       },
     )
     .setFooter({ text: 'Only you can see this help. Square brackets mark optional inputs.' });

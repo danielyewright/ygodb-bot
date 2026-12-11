@@ -21,10 +21,20 @@ async function session(loadArtwork = async (value, options) => ({
   const handlers = {};
   const replies = [];
   let config;
+  let now = 0;
+  let deadline = 120000;
   const message = {
     createMessageComponentCollector: options => {
       config = options;
-      return { on: (event, handler) => { handlers[event] = handler; } };
+      return {
+        on: (event, handler) => {
+          handlers[event] = event === 'collect' ? async click => {
+            click.editReply = async payload => { replies.push(payload); };
+            await handler(click);
+          } : handler;
+        },
+        resetTimer: ({ time }) => { deadline = now + time; },
+      };
     },
   };
   await execute({
@@ -33,7 +43,13 @@ async function session(loadArtwork = async (value, options) => ({
     options: { getString: () => String(card.id) },
     editReply: async payload => { replies.push(payload); return message; },
   }, async () => ({ card, image: Buffer.from('initial'), artworkIndex: 1 }), loadArtwork);
-  return { handlers, replies, config };
+  return {
+    handlers, replies, config,
+    advanceTime: async milliseconds => {
+      now += milliseconds;
+      if (now >= deadline) await handlers.end();
+    },
+  };
 }
 
 function button(customId, userId = 'owner') {
@@ -76,6 +92,27 @@ test('only the original requester can use artwork controls', async () => {
   assert.equal(loads, 0);
   assert.equal(replies.length, 1);
   assert.equal(click.responses[0].flags, MessageFlags.Ephemeral);
+});
+
+test('Previous and Next restart the inactivity timeout without a fixed session limit', async () => {
+  const { handlers, replies, advanceTime } = await session();
+  await advanceTime(119000);
+  await handlers.collect(button('card:next').interaction);
+  await advanceTime(119000);
+  assert.equal(replies.at(-1).components[0].toJSON().components.every(component => component.disabled), false);
+  await handlers.collect(button('card:previous').interaction);
+  await advanceTime(119000);
+  assert.equal(replies.at(-1).components[0].toJSON().components.every(component => component.disabled), false);
+  await advanceTime(1000);
+  assert.equal(replies.at(-1).components[0].toJSON().components.every(component => component.disabled), true);
+});
+
+test('another user cannot extend the inactivity deadline', async () => {
+  const { handlers, replies, advanceTime } = await session();
+  await advanceTime(119000);
+  await handlers.collect(button('card:next', 'someone-else').interaction);
+  await advanceTime(1000);
+  assert.equal(replies.at(-1).components[0].toJSON().components.every(component => component.disabled), true);
 });
 
 test('stale clicks at either boundary are acknowledged without loading or editing', async () => {
