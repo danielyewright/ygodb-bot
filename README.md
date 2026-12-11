@@ -117,10 +117,30 @@ Only the user who requested the card can use its controls. The buttons use a
 - Clicks from other users do not reset the timer or extend the session.
 
 With the default setting, clicking Next 90 seconds after the last interaction gives
-you another full two minutes to browse. To use five minutes instead, set
-`CARD_ARTWORK_TIMEOUT_SECONDS=300` in `.env` and restart the bot. Values must be
-whole seconds between 1 and 2147483 (the Node.js timer limit); invalid values fail
-startup validation. `/help` displays the configured duration.
+you another full two minutes to browse.
+
+#### Configure the artwork inactivity timeout
+
+Set `CARD_ARTWORK_TIMEOUT_SECONDS` in `.env` using whole seconds. If the variable
+is missing or blank, Deckard uses **120 seconds (two minutes)**.
+
+To set the default explicitly:
+
+```dotenv
+CARD_ARTWORK_TIMEOUT_SECONDS=120
+```
+
+For a five-minute inactivity timeout, replace that value with:
+
+```dotenv
+CARD_ARTWORK_TIMEOUT_SECONDS=300
+```
+
+Restart Deckard after changing `.env`; command re-registration is not needed.
+Requester clicks reset the timer to the configured interval, and `/help` displays
+that duration. Values must be whole seconds between 1 and 2147483 (the Node.js
+timer limit); zero, negative values, fractions, and other invalid values fail
+startup validation.
 
 Once the controls expire, run `/card` again
 to start a new session. Cards with one or no images have no buttons.
