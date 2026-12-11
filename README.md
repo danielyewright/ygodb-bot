@@ -49,7 +49,7 @@ is sent. `localhost` refers to the machine running Deckard.
 
 | Command | Behavior |
 | --- | --- |
-| `/card card_id:08379983` | Looks up a card by its 1–8 digit passcode and displays its details and image |
+| `/card card_id:…` | Type a name and select a suggestion, or enter a 1–8 digit passcode, to display card details and artwork |
 | `/hello` or `/hello name:Yugi` | Sends a private greeting |
 | `/help` | Privately lists loaded commands and explains card lookup and alternate artwork controls |
 
@@ -59,8 +59,22 @@ navigation, requester-only buttons, and their two-minute expiration.
 
 ### Card lookup and alternate artwork
 
-`/card` accepts a passcode through the required `card_id` option. Leading zeroes
-are supported. Name lookup is not currently supported.
+`/card` uses the required `card_id` option for both name autocomplete and direct
+passcode entry:
+
+- **Search by name:** type `/card`, select `card_id`, then enter at least two
+  letters of a card name, such as `Dark Magician`. Choose a card from the
+  autocomplete suggestions before sending the command. Each suggestion shows
+  the card's name and passcode; selecting it submits the passcode automatically.
+- **Enter a passcode:** type `/card card_id:08379983` to look up Lunalight Gold Leo
+  directly. Passcodes must contain 1–8 digits; leading zeroes are supported.
+  You can submit a passcode without choosing a suggestion.
+
+Autocomplete shows up to 25 matches, prioritizing an exact name match among the
+returned results. Narrow your search if the card you want is not listed. Typing a
+name without selecting a suggestion will prompt you to select a card or enter a
+passcode. If the API is unavailable, autocomplete returns no suggestions; direct
+passcode lookup remains available for cards already cached locally.
 
 The command defers its reply before fetching data, then displays the card text,
 category, monster type/traits or spell/trap subtype, attribute, archetype, and
@@ -79,11 +93,23 @@ an image-unavailable message.
 
 ### YGODB API contract
 
-With the default configuration, Deckard requests:
+With the default configuration, Deckard requests card details by passcode:
 
 ```text
 GET http://localhost:8000/api/cards/8379983
 ```
+
+Name autocomplete uses the same API base URL:
+
+```text
+GET http://localhost:8000/api/cards?name=Dark%20Magician&limit=25
+```
+
+This endpoint must return an array of `CardView` objects with numeric `id` and
+string `name` fields. Suggestions are cached in memory for one minute, with a
+short request timeout so autocomplete can respond promptly. Selecting a
+suggestion then uses the card-details endpoint and the existing artwork
+controls.
 
 The API must return a card object directly, using the YGODB `CardDetailView`
 format. For example:
@@ -173,11 +199,11 @@ when a new feature needs them.
 
 ```sh
 npm run lint
-node --test tests/bot.test.js tests/card.test.js tests/artwork.test.js
+node --test tests/bot.test.js tests/card.test.js tests/artwork.test.js tests/autocomplete.test.js
 ```
 
 The lint script applies ESLint fixes. Tests cover loaders, interaction error
-handling, deployment scopes, API responses, image fallback/caching, and artwork
+handling, deployment scopes, autocomplete, API responses, image fallback/caching, and artwork
 navigation. They use temporary caches and mocks; they do not log into Discord or
 register commands.
 
