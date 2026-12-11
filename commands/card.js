@@ -5,6 +5,7 @@ import {
 import { logger } from '../logger.js';
 import { autocompleteCards, loadCardArtwork, searchCard } from '../utils/cards.js';
 import { getArtworkTimeoutMs } from '../utils/config.js';
+import { restrictionText } from '../utils/banlists.js';
 
 export const data = new SlashCommandBuilder()
   .setName('card')
@@ -47,6 +48,10 @@ export function cardEmbed(card) {
   if (card.link_rating != null) fields.push(['Link rating', card.link_rating]);
   if (card.link_arrows?.length) fields.push(['Link arrows', card.link_arrows.join(', ')]);
   if (card.pendulum_scale != null) fields.push(['Pendulum scale', card.pendulum_scale]);
+  for (const row of (card.banlists ?? []).slice(0, 2)) {
+    if (!['TCG', 'OCG'].includes(row.format)) continue;
+    fields.push([`${row.format} banlist`, `${restrictionText(row)}${row.effective_date ? `\nEffective: ${row.effective_date}` : ''}`]);
+  }
   embed.addFields(fields.filter(([, value]) => value != null && value !== '')
     .map(([name, value]) => ({ name, value: String(value).slice(0, 1024), inline: true })));
   return embed;

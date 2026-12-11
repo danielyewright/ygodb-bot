@@ -24,7 +24,7 @@ function validateCard(card) {
   return card;
 }
 
-function apiBaseUrl(options) {
+export function apiBaseUrl(options = {}) {
   let baseUrl;
   try {
     baseUrl = new URL(options.baseUrl ?? process.env.YGODB_API_BASE_URL ?? 'http://localhost:8000/api/');
@@ -105,12 +105,13 @@ export async function searchCard(query, options = {}) {
   }
   query = String(Number(query));
   const baseUrl = apiBaseUrl(options);
-  const key = createHash('sha256').update(`cards-v2\n${baseUrl.href}\n${query}`).digest('hex');
+  const key = createHash('sha256').update(`cards-v3\n${baseUrl.href}\n${query}`).digest('hex');
   const cacheFile = new URL(`${key}.json`, directory);
   let card;
   try {
     const cached = JSON.parse(await readFile(cacheFile, 'utf8'));
-    if (Date.now() - cached.savedAt < 86400000) card = validateCard(cached.card);
+    const maxAge = cached.card?.banlists ? 60000 : 86400000;
+    if (Date.now() - cached.savedAt < maxAge) card = validateCard(cached.card);
   }
   catch (error) {
     if (error.code !== 'ENOENT' && !(error instanceof SyntaxError)) throw error;
