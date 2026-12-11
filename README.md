@@ -27,6 +27,99 @@ npm start
 
 Use `npm run dev` for development with automatic restarts.
 
+## Production with Docker Compose
+
+Install Docker Engine or Docker Desktop with Docker Compose v2. This deployment
+uses [compose.yaml](compose.yaml) and the [Dockerfile](Dockerfile); you do not need
+Node.js or npm installed on the host. Compose runs Deckard only. Your YGODB API
+and image server must be running separately and reachable from the container.
+
+### Configure the environment
+
+Copy [.env.example](.env.example) to `.env` if needed, then replace the credentials
+and configure your endpoints. For an API on host port 8000 and an image server on
+host port 5173, use:
+
+```dotenv
+BOT_TOKEN=your_bot_token_here
+CLIENT_ID=your_application_id_here
+GUILD_ID=your_server_id_here
+YGODB_API_BASE_URL=http://host.docker.internal:8000/api/
+YGODB_IMAGE_BASE_URL=http://host.docker.internal:5173/images/cards/
+CARD_ARTWORK_TIMEOUT_SECONDS=120
+```
+
+Inside a container, `localhost` refers to that container. Use
+`host.docker.internal` to reach servers on the Docker host; Compose includes the
+host-gateway mapping for Linux as well. Host services must listen on an interface
+reachable from Docker. If the API or images run elsewhere, use their reachable
+URLs instead. `YGODB_IMAGE_BASE_URL` is the fallback for failed `ygodb.com` image
+requests.
+
+Compose loads `.env` into the container and forces `NODE_ENV=production`.
+The `.env` file is excluded from the image build and remains ignored by Git.
+The artwork inactivity timeout defaults to 120 seconds if unset or blank.
+
+### Build, register commands, and start
+
+Run these commands from the repository directory:
+
+```sh
+docker compose build
+
+# Register only when adding or changing command definitions/options.
+docker compose run --rm deckard npm run commands -- --guild
+
+docker compose up -d
+docker compose ps
+```
+
+Use `--global` instead of `--guild` for global command registration. Global
+registration does not require `GUILD_ID`. Registration is never run automatically
+when the container starts.
+
+Deckard runs as a non-root user with a read-only root filesystem and restarts
+unless explicitly stopped. It opens no inbound ports; Discord connections and
+API/image requests are outbound.
+
+After pulling code changes, rebuild and recreate the service:
+
+```sh
+docker compose up -d --build
+```
+
+After changing `.env`, run `docker compose up -d --force-recreate` so the container
+receives the new environment. A plain `docker compose restart` does not reload it.
+
+### Persistent caches and logs
+
+Compose creates two named volumes, usually prefixed with the Compose project name:
+
+| Volume | Container path | Contents |
+| --- | --- | --- |
+| `card-cache` | `/app/.cache` | Card metadata and downloaded artwork under `cards/` |
+| `bot-logs` | `/app/logs` | Winston `combined.log` and `error.log` files |
+
+The Dockerfile links the logger's existing `/app/combined.log` and `/app/error.log`
+paths into `/app/logs`. These volumes survive container rebuilds, recreation, and
+`docker compose down`. Existing host caches and logs are not copied into them.
+
+In production, application logs go to files. View them with:
+
+```sh
+docker compose exec deckard tail -n 100 -f /app/logs/combined.log
+docker compose exec deckard tail -n 100 /app/logs/error.log
+```
+
+`docker compose logs -f deckard` shows container stdout/stderr, including uncaught
+runtime errors, rather than the application's normal Winston file logs. Compose
+limits those container logs to three 10 MB files; this does not rotate the Winston
+files in `bot-logs`.
+
+Stop Deckard with `docker compose stop`, or remove its container and network with
+`docker compose down`. Adding `--volumes` to `down` deletes the persistent caches
+and logs, so use it only when intentionally discarding that data.
+
 ## Configuration
 
 Environment variables can be set directly or loaded from a `.env` file in the
