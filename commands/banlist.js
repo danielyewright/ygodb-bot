@@ -1,6 +1,6 @@
 import {
   ActionRowBuilder, ButtonBuilder, ButtonStyle, ComponentType,
-  EmbedBuilder, MessageFlags, SlashCommandBuilder, escapeMarkdown,
+  EmbedBuilder, MessageFlags, SlashCommandBuilder, StringSelectMenuBuilder, escapeMarkdown,
 } from 'discord.js';
 import { autocompleteCards } from '../utils/cards.js';
 import { BANLIST_PAGE_SIZE, lookupBanlist, restrictionText } from '../utils/banlists.js';
@@ -105,6 +105,22 @@ function pageButtons(page, hasNext, expired = false) {
   );
 }
 
+function pageComponents(query, hasNext, expired = false) {
+  if (query.type === 'card') return [];
+  const rows = [pageButtons(query.page, hasNext, expired)];
+  if (query.type === 'current' || query.type === 'snapshot') {
+    rows.push(new ActionRowBuilder().addComponents(
+      new StringSelectMenuBuilder().setCustomId('banlist:status')
+        .setPlaceholder('Filter by restriction status').setMinValues(1).setMaxValues(1)
+        .setDisabled(expired)
+        .addOptions(Object.entries({ all: 'All', ...statusLabels }).map(([value, label]) => ({
+          label, value, default: value === (query.status ?? 'all'),
+        }))),
+    ));
+  }
+  return rows;
+}
+
 async function hasNextPage(query, result, lookup) {
   if (query.page >= 100000) return false;
   if (query.type !== 'list') return query.page * BANLIST_PAGE_SIZE < result.total;
@@ -116,15 +132,18 @@ async function hasNextPage(query, result, lookup) {
 
 function pageReply(query, result, hasNext) {
   return { embeds: [banlistEmbed(query, result)],
-    components: query.type === 'card' ? [] : [pageButtons(query.page, hasNext)],
+    components: pageComponents(query, hasNext),
     allowedMentions: { parse: [] } };
 }
 
 function collectPages(message, interaction, initialQuery, initialResult, initialHasNext, lookup) {
   const timeout = getArtworkTimeoutMs();
   const collector = message.createMessageComponentCollector({
-    componentType: ComponentType.Button, time: timeout,
-    filter: button => ['banlist:previous', 'banlist:next'].includes(button.customId),
+    time: timeout,
+    filter: component => (component.componentType === ComponentType.Button
+      && ['banlist:previous', 'banlist:next'].includes(component.customId))
+      || (initialQuery.type !== 'list' && component.componentType === ComponentType.StringSelect
+        && component.customId === 'banlist:status'),
   });
   // Keep a current-list session on its original snapshot if a new list takes effect.
   let query = initialQuery.type === 'current'
@@ -138,13 +157,24 @@ function collectPages(message, interaction, initialQuery, initialResult, initial
         await button.reply({ content: 'Run /banlist to browse your own results.', flags: MessageFlags.Ephemeral });
         return;
       }
+      const changingStatus = button.customId === 'banlist:status';
+      const selectedStatus = changingStatus ? button.values?.[0] : undefined;
+      if (changingStatus && (query.type === 'list' || button.values?.length !== 1
+          || !['all', ...Object.keys(statusLabels)].includes(selectedStatus))) {
+        await button.reply({ content: 'Choose a valid banlist status.', flags: MessageFlags.Ephemeral });
+        return;
+      }
       if (!expired) collector.resetTimer({ time: timeout });
       await button.deferUpdate();
       pending = pending.catch(() => undefined).then(async () => {
         if (expired) return;
         const previous = button.customId === 'banlist:previous';
-        if ((previous && query.page <= 1) || (!previous && !hasNext)) return;
-        const nextQuery = { ...query, page: query.page + (previous ? -1 : 1) };
+        if (!changingStatus && ((previous && query.page <= 1) || (!previous && !hasNext))) return;
+        const nextQuery = { ...query, page: changingStatus ? 1 : query.page + (previous ? -1 : 1) };
+        if (changingStatus) {
+          if (selectedStatus === 'all') delete nextQuery.status;
+          else nextQuery.status = selectedStatus;
+        }
         const result = await lookup(nextQuery);
         if (result == null) throw new Error('Banlist page no longer available');
         const nextAvailable = await hasNextPage(nextQuery, result, lookup);
@@ -170,7 +200,7 @@ function collectPages(message, interaction, initialQuery, initialResult, initial
     expired = true;
     try {
       await pending.catch(() => undefined);
-      await message.edit({ components: [pageButtons(query.page, hasNext, true)] });
+      await message.edit({ components: pageComponents(query, hasNext, true) });
     }
     catch (error) {
       logger.warn('Unable to disable banlist buttons', { error: error.message });
@@ -203,7 +233,7 @@ export async function execute(interaction, lookup = lookupBanlist) {
     }
     const hasNext = type !== 'card' && await hasNextPage(query, result, lookup);
     const message = await interaction.editReply(pageReply(query, result, hasNext));
-    if (type !== 'card' && (query.page > 1 || hasNext)) {
+    if (type !== 'card' && (type !== 'list' || query.page > 1 || hasNext)) {
       collectPages(message, interaction, query, result, hasNext, lookup);
     }
   }
