@@ -184,3 +184,73 @@ test('unreachable image URLs preserve card details and produce a helpful command
   assert.match(reply.content, /image is currently unavailable/);
   assert.equal(reply.embeds[0].toJSON().title, card.name);
 });
+
+test('ygodb image failures retry the local server and cache the successful image', async t => {
+  for (const failure of ['dns', 'timeout', 'http', 'html']) {
+    const directory = await temporaryDirectory(t);
+    const requests = [];
+    const request = async url => {
+      requests.push(url.href);
+      if (url.pathname.endsWith('cards/8379983') && url.port === '8000') return Response.json(card);
+      if (url.hostname === 'ygodb.com') {
+        if (failure === 'http') return new Response('', { status: 503 });
+        if (failure === 'html') return new Response('<html>Not an image</html>', { headers: { 'content-type': 'text/html' } });
+        throw new Error(failure === 'dns' ? 'getaddrinfo ENOTFOUND ygodb.com' : 'Request timed out');
+      }
+      assert.equal(url.href, 'http://localhost:5173/images/cards/8379983.jpg');
+      return new Response(Buffer.from('local image'), { headers: { 'content-type': 'image/jpeg' } });
+    };
+    const options = {
+      directory, request, baseUrl: 'http://localhost:8000/api/',
+      imageBaseUrl: 'http://localhost:5173/images/cards/',
+    };
+    const result = await searchCard('8379983', options);
+    assert.equal(result.image.toString(), 'local image');
+    assert.equal(result.imageUnavailable, false);
+    await searchCard('8379983', options);
+    assert.equal(requests.length, 3);
+    let reply;
+    await execute({
+      deferReply: async () => undefined,
+      options: { getString: () => '8379983' },
+      editReply: async payload => { reply = payload; },
+    }, async () => result);
+    assert.equal(reply.content, null);
+    assert.equal(reply.embeds[0].toJSON().image.url, 'attachment://card.jpg');
+  }
+});
+
+test('fallback reads its environment URL, preserves artwork filename, and isolates caches', async t => {
+  const directory = await temporaryDirectory(t);
+  const previous = process.env.YGODB_IMAGE_BASE_URL;
+  t.after(() => {
+    if (previous === undefined) delete process.env.YGODB_IMAGE_BASE_URL;
+    else process.env.YGODB_IMAGE_BASE_URL = previous;
+  });
+  const requests = [];
+  const request = async url => {
+    requests.push(url.href);
+    if (url.pathname.endsWith('cards/8379983') && url.port === '8000') {
+      return Response.json({ ...card, images: [{ id: 123, image_url: 'https://ygodb.com/images/cards/123.jpg' }] });
+    }
+    if (url.hostname === 'ygodb.com') throw new Error('Offline');
+    assert.equal(url.pathname, '/custom/cards/123.jpg');
+    return new Response(Buffer.from(url.origin));
+  };
+  for (const origin of ['http://localhost:5173', 'http://localhost:5174']) {
+    process.env.YGODB_IMAGE_BASE_URL = `${origin}/custom/cards`;
+    const result = await searchCard('8379983', { directory, request, baseUrl: 'http://localhost:8000/api/' });
+    assert.equal(result.image.toString(), origin);
+  }
+  assert.equal(requests.length, 5);
+});
+
+test('invalid fallback URLs are rejected without fetching an untrusted location', async t => {
+  const directory = await temporaryDirectory(t);
+  for (const imageBaseUrl of ['not a URL', 'file:///tmp/', 'http://user:password@localhost/images/']) {
+    await assert.rejects(searchCard('8379983', {
+      directory, baseUrl: 'http://localhost:8000/api/', imageBaseUrl,
+      request: async () => Response.json(card),
+    }), /YGODB_IMAGE_BASE_URL/);
+  }
+});

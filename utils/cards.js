@@ -81,23 +81,60 @@ export async function searchCard(query, options = {}) {
     if ((!sameOrigin && !publicImage) || url.username || url.password) {
       throw new Error('Unexpected card image host');
     }
-    const imageKey = createHash('sha256').update(url.href).digest('hex');
-    const imageFile = new URL(`${imageKey}.jpg`, directory);
-    try {
-      image = await readFile(imageFile);
-    }
-    catch (error) {
-      if (error.code !== 'ENOENT') throw error;
+    const candidates = [url];
+    if (url.hostname === 'ygodb.com' && !sameOrigin) {
+      let imageBase;
       try {
-        const response = await get(url);
-        if (!response.ok) throw new Error(`Card image returned HTTP ${response.status}`);
-        image = Buffer.from(await response.arrayBuffer());
-        await mkdir(directory, { recursive: true });
-        await writeFile(imageFile, image);
+        imageBase = new URL(options.imageBaseUrl ?? process.env.YGODB_IMAGE_BASE_URL ?? 'http://localhost:5173/images/cards/');
       }
-      catch (imageError) {
+      catch {
+        throw new Error('YGODB_IMAGE_BASE_URL must be a valid HTTP or HTTPS base URL');
+      }
+      if (!['http:', 'https:'].includes(imageBase.protocol) || imageBase.username || imageBase.password ||
+          imageBase.search || imageBase.hash) {
+        throw new Error('YGODB_IMAGE_BASE_URL must use HTTP or HTTPS without credentials, query parameters, or fragments');
+      }
+      if (!imageBase.pathname.endsWith('/')) imageBase.pathname += '/';
+      const fallback = new URL(url.pathname.split('/').pop(), imageBase);
+      if (fallback.href !== url.href) candidates.push(fallback);
+    }
+    const sources = candidates.map(candidate => ({
+      url: candidate,
+      file: new URL(`${createHash('sha256').update(candidate.href).digest('hex')}.jpg`, directory),
+    }));
+    for (const source of sources) {
+      try {
+        image = await readFile(source.file);
+        break;
+      }
+      catch (error) {
+        if (error.code !== 'ENOENT') throw error;
+      }
+    }
+    if (!image) {
+      let lastError;
+      for (const source of sources) {
+        try {
+          const response = await get(source.url);
+          if (!response.ok) throw new Error(`Card image returned HTTP ${response.status}`);
+          const contentType = response.headers.get('content-type');
+          if (contentType && !contentType.toLowerCase().startsWith('image/')) {
+            throw new Error('Card image response is not an image');
+          }
+          const downloaded = Buffer.from(await response.arrayBuffer());
+          if (!downloaded.length) throw new Error('Card image response is empty');
+          await mkdir(directory, { recursive: true });
+          await writeFile(source.file, downloaded);
+          image = downloaded;
+          break;
+        }
+        catch (imageError) {
+          lastError = imageError;
+        }
+      }
+      if (!image) {
         imageUnavailable = true;
-        logger.warn('Card image unavailable', { cardId: card.id, error: imageError.message });
+        logger.warn('Card image unavailable', { cardId: card.id, error: lastError.message });
       }
     }
   }
