@@ -4,6 +4,7 @@ import {
 } from 'discord.js';
 import { logger } from '../logger.js';
 import { autocompleteCards, loadCardArtwork, searchCard } from '../utils/cards.js';
+import { getArtworkTimeoutMs } from '../utils/config.js';
 
 export const data = new SlashCommandBuilder()
   .setName('card')
@@ -80,15 +81,15 @@ function artworkReply(result) {
 }
 
 function collectArtworkButtons(message, interaction, result, loadArtwork) {
+  const timeout = getArtworkTimeoutMs();
   const collector = message.createMessageComponentCollector({
     componentType: ComponentType.Button,
     filter: button => ['card:previous', 'card:next'].includes(button.customId),
-    time: 120000,
+    time: timeout,
   });
   let index = result.artworkIndex;
   let pending = Promise.resolve();
   let expired = false;
-  let replyInteraction = interaction;
 
   collector.on('collect', async button => {
     try {
@@ -96,9 +97,8 @@ function collectArtworkButtons(message, interaction, result, loadArtwork) {
         await button.reply({ content: 'Run /card to browse artwork on your own card.', flags: MessageFlags.Ephemeral });
         return;
       }
-      if (!expired) collector.resetTimer({ time: 120000 });
+      if (!expired) collector.resetTimer({ time: timeout });
       await button.deferUpdate();
-      replyInteraction = button;
       pending = pending.catch(() => undefined).then(async () => {
         if (expired) return;
         const count = result.card.images.length;
@@ -126,7 +126,7 @@ function collectArtworkButtons(message, interaction, result, loadArtwork) {
     expired = true;
     try {
       await pending.catch(() => undefined);
-      await replyInteraction.editReply({ components: [artworkButtons(index, result.card.images.length, true)] });
+      await message.edit({ components: [artworkButtons(index, result.card.images.length, true)] });
     }
     catch (error) {
       logger.warn('Unable to disable artwork buttons', { cardId: result.card.id, error: error.message });

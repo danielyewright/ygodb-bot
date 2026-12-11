@@ -1,10 +1,15 @@
 import { EmbedBuilder, MessageFlags, SlashCommandBuilder } from 'discord.js';
+import { getArtworkTimeoutMs } from '../utils/config.js';
 
 export const data = new SlashCommandBuilder()
   .setName('help')
   .setDescription('List Deckard commands and learn how to browse card artwork.');
 
 export async function execute(interaction) {
+  const seconds = getArtworkTimeoutMs() / 1000;
+  const duration = seconds % 60 === 0
+    ? `${seconds / 60} minute${seconds === 60 ? '' : 's'}`
+    : `${seconds} second${seconds === 1 ? '' : 's'}`;
   const commands = [...interaction.client.commands.values()]
     .map(command => command.data.toJSON())
     .sort((a, b) => a.name.localeCompare(b.name));
@@ -34,7 +39,7 @@ export async function execute(interaction) {
           + 'Previous disables at the first image; Next disables at the last image. '
           + 'The footer shows your current artwork number. '
           + 'Only the person who ran `/card` can use its buttons. '
-          + 'Each click restarts a two-minute inactivity timer. Controls disable after two minutes without a click; '
+          + `Each click resets the inactivity timer to ${duration}. Controls disable after ${duration} without a click; `
           + 'run `/card` again to start a new session.',
       },
     )

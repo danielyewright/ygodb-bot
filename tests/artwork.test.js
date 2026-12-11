@@ -22,10 +22,12 @@ async function session(loadArtwork = async (value, options) => ({
   const replies = [];
   let config;
   let now = 0;
-  let deadline = 120000;
+  let deadline;
   const message = {
+    edit: async payload => { replies.push(payload); },
     createMessageComponentCollector: options => {
       config = options;
+      deadline = options.time;
       return {
         on: (event, handler) => {
           handlers[event] = event === 'collect' ? async click => {
@@ -111,6 +113,23 @@ test('another user cannot extend the inactivity deadline', async () => {
   const { handlers, replies, advanceTime } = await session();
   await advanceTime(119000);
   await handlers.collect(button('card:next', 'someone-else').interaction);
+  await advanceTime(1000);
+  assert.equal(replies.at(-1).components[0].toJSON().components.every(component => component.disabled), true);
+});
+
+test('configured inactivity interval is used for initial expiration and requester resets', async t => {
+  const previous = process.env.CARD_ARTWORK_TIMEOUT_SECONDS;
+  process.env.CARD_ARTWORK_TIMEOUT_SECONDS = '300';
+  t.after(() => {
+    if (previous === undefined) delete process.env.CARD_ARTWORK_TIMEOUT_SECONDS;
+    else process.env.CARD_ARTWORK_TIMEOUT_SECONDS = previous;
+  });
+  const { handlers, replies, config, advanceTime } = await session();
+  assert.equal(config.time, 300000);
+  await advanceTime(299000);
+  await handlers.collect(button('card:next').interaction);
+  await advanceTime(299000);
+  assert.equal(replies.at(-1).components[0].toJSON().components.every(component => component.disabled), false);
   await advanceTime(1000);
   assert.equal(replies.at(-1).components[0].toJSON().components.every(component => component.disabled), true);
 });

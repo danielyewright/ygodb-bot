@@ -39,6 +39,7 @@ working directory.
 | `GUILD_ID` | Development server ID | Required for guild deployment/deletion |
 | `YGODB_API_BASE_URL` | Base URL for the YGODB API | `http://localhost:8000/api/` |
 | `YGODB_IMAGE_BASE_URL` | Fallback directory for failed `ygodb.com` images | `http://localhost:5173/images/cards/` |
+| `CARD_ARTWORK_TIMEOUT_SECONDS` | Artwork button inactivity timeout in whole seconds | `120` (two minutes) |
 | `NODE_ENV` | Set to `production` to disable console logging | File logging remains enabled |
 
 Both base URLs accept an optional trailing slash. They must be HTTP or HTTPS URLs
@@ -107,16 +108,21 @@ from either end re-enables the corresponding button. The embed footer shows the
 current artwork number.
 
 Only the user who requested the card can use its controls. The buttons use a
-**two-minute inactivity timeout**:
+**configurable inactivity timeout**, defaulting to two minutes:
 
 - Whenever the requester clicks **Previous artwork** or **Next artwork**, the
-  timer resets to a full two minutes.
-- Both buttons disable after two minutes without a requester click, regardless
+  timer resets to the full configured interval.
+- Both buttons disable after that interval without a requester click, regardless
   of the current image.
 - Clicks from other users do not reset the timer or extend the session.
 
-For example, clicking Next 90 seconds after the last interaction gives you
-another full two minutes to browse. Once the controls expire, run `/card` again
+With the default setting, clicking Next 90 seconds after the last interaction gives
+you another full two minutes to browse. To use five minutes instead, set
+`CARD_ARTWORK_TIMEOUT_SECONDS=300` in `.env` and restart the bot. Values must be
+whole seconds between 1 and 2147483 (the Node.js timer limit); invalid values fail
+startup validation. `/help` displays the configured duration.
+
+Once the controls expire, run `/card` again
 to start a new session. Cards with one or no images have no buttons.
 
 The initial artwork prefers an image whose ID matches the card passcode.
@@ -233,7 +239,7 @@ when a new feature needs them.
 
 ```sh
 npm run lint
-node --test tests/bot.test.js tests/card.test.js tests/artwork.test.js tests/autocomplete.test.js
+node --test tests/bot.test.js tests/card.test.js tests/artwork.test.js tests/autocomplete.test.js tests/config.test.js
 ```
 
 The lint script applies ESLint fixes. Tests cover loaders, interaction error
