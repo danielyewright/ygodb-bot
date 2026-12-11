@@ -415,15 +415,41 @@ it for one minute. The same cached snapshot can serve different status filters
 and pages. Re-register commands after upgrading to add the `status` option, then
 restart Deckard.
 
+#### Switch between TCG and OCG
+
+`/banlist current` also includes a **format dropdown** with **TCG** and **OCG**.
+It initially selects the command's required `format` option. Choose the other
+format to load its current effective snapshot without rerunning the command.
+
+Changing format preserves the selected status filter (All, Forbidden, Limited,
+or Semi-limited), resets the results to **page one**, and updates the embed,
+dropdown selections, page count, and Previous/Next boundaries. For example,
+switching from TCG Limited on page three to OCG shows page one of OCG Limited.
+You can continue changing status or browsing pages within the selected format.
+
+The format dropdown is available only on `current` sessions, not on `snapshot`,
+`list`, or `card` lookups. It remains enabled for single-page or empty filtered
+results so you can switch formats. If the requested format has no current
+snapshot or its lookup fails, Deckard keeps the existing results and selection
+and sends a private error response so you can retry.
+
+Only the requester can use the format dropdown. A valid requester selection
+resets the same inactivity timer as the status dropdown and page buttons.
+All controls disable after `CARD_ARTWORK_TIMEOUT_SECONDS` without requester
+activity: **120 seconds (two minutes)** by default. Other users' interactions
+do not reset the timer. Restart the bot to enable the new dropdown; no command
+re-registration is needed.
+
 #### Page navigation controls
 
 - **Previous** is disabled on page 1; **Next** is disabled when no later page exists.
   Navigation stops at the boundaries instead of wrapping. Single-page or empty
   first-page results have both buttons disabled.
-- Only the user who ran the lookup can use its page buttons or status dropdown. Other users receive a
+- Only the user who ran the lookup can use its page buttons, status dropdown, or
+  format dropdown (when available). Other users receive a
   private prompt to run their own `/banlist` command.
 - Each requester page-button click or valid dropdown selection resets the
-  inactivity timer. Both buttons and the dropdown disable after the configured
+  inactivity timer. Both buttons and all dropdowns disable after the configured
   interval without requester activity; other users cannot extend the session.
 - The timer uses `CARD_ARTWORK_TIMEOUT_SECONDS`, shared with `/card` artwork
   controls. The default is **120 seconds (two minutes)**. For five minutes, set
@@ -432,8 +458,9 @@ restart Deckard.
   is needed for timeout changes.
 
 Once the controls expire, rerun the lookup to start a new session. A `current`
-lookup stays on its original snapshot while browsing, even if a newer banlist
-takes effect during the session.
+lookup stays on the selected format's snapshot while browsing pages or changing
+status, even if a newer banlist takes effect. Choosing a format again loads that
+format's current snapshot and pins subsequent navigation to it.
 
 Current and snapshot lookups show the total page count; an empty page reports no entries.
 Snapshots display their official source link and fetch time when available.
