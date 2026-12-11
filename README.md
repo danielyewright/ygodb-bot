@@ -340,9 +340,9 @@ variable is required. Choose one of these subcommands:
 
 | Lookup | Required options | Optional options | Example |
 | --- | --- | --- | --- |
-| `current` | `format` (`TCG` or `OCG`) | `page` | `/banlist current format:TCG page:2` |
+| `current` | `format` (`TCG` or `OCG`) | `status`, `page` | `/banlist current format:TCG status:Limited page:2` |
 | `list` | None | `format`, `page` | `/banlist list format:OCG` |
-| `snapshot` | `id` (snapshot ID) | `page` | `/banlist snapshot id:1 page:2` |
+| `snapshot` | `id` (snapshot ID) | `status`, `page` | `/banlist snapshot id:1 status:Forbidden page:2` |
 | `card` | `card` (autocomplete selection or passcode) | `format` | `/banlist card card:08379983 format:TCG` |
 
 - **Current:** displays the API's latest effective snapshot for the selected
@@ -359,6 +359,42 @@ variable is required. Choose one of these subcommands:
 Use the **Previous** and **Next** buttons to browse without rerunning the command.
 The optional `page` argument still lets you start on a specific page, such as
 `/banlist current format:TCG page:2`. `/banlist card` has no pagination buttons.
+
+#### Filter entries by restriction status
+
+Add the optional `status` choice to `current` or `snapshot` to show only
+**Forbidden** (0 copies), **Limited** (1 copy), or **Semi-limited** (2 copies):
+
+```text
+/banlist current format:TCG status:Forbidden
+/banlist current format:TCG status:Limited
+/banlist current format:OCG status:Semi-limited
+/banlist snapshot id:1 status:Limited page:2
+```
+
+Choose the status from Discord's provided choices. Omit `status` to show all
+entries in the snapshot. The filter is not available on `list` (snapshot metadata)
+or `card` (an individual card's status).
+
+Deckard filters the **complete snapshot before pagination**, then displays up to
+10 matching entries per page. It does not merely hide nonmatching cards from an
+unfiltered page. The embed title identifies the selected status, and the total
+matching count and page count reflect only that status. Snapshot-wide entry and
+unresolved counts remain labeled separately.
+
+**Previous** and **Next** retain the selected status while navigating. Previous
+disables on the first filtered page and Next disables on the last filtered page;
+navigation does not wrap. If no entries match, the first page reports no matching
+entries and both buttons are disabled. A `page` argument refers to the filtered
+results when `status` is selected.
+
+The API currently does not apply status filtering to snapshot entries, so
+Deckard fetches the complete snapshot in batches of up to 100 entries and caches
+it for one minute. The same cached snapshot can serve different status filters
+and pages. Re-register commands after upgrading to add the `status` option, then
+restart Deckard.
+
+#### Page navigation controls
 
 - **Previous** is disabled on page 1; **Next** is disabled when no later page exists.
   Navigation stops at the boundaries instead of wrapping. Single-page or empty
@@ -460,7 +496,7 @@ when a new feature needs them.
 
 ```sh
 npm run lint
-node --test tests/bot.test.js tests/card.test.js tests/artwork.test.js tests/autocomplete.test.js tests/config.test.js tests/banlist.test.js tests/banlist-pagination.test.js
+node --test tests/bot.test.js tests/card.test.js tests/artwork.test.js tests/autocomplete.test.js tests/config.test.js tests/banlist.test.js tests/banlist-pagination.test.js tests/banlist-filter.test.js
 ```
 
 The lint script applies ESLint fixes. Tests cover loaders, interaction error
