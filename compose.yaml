@@ -1,0 +1,37 @@
+# Set credentials and configuration in .env, then run:
+#   docker compose up -d --build
+# For API/images running on the host, use host.docker.internal instead of
+# localhost in YGODB_API_BASE_URL and YGODB_IMAGE_BASE_URL in .env.
+# This runs Deckard only; the API and image server must already be available.
+services:
+  deckard:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    init: true
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - card-cache:/app/.cache
+      - bot-logs:/app/logs
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: local
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  card-cache:
+  bot-logs:
