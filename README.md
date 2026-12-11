@@ -49,7 +49,7 @@ is sent. `localhost` refers to the machine running Deckard.
 
 | Command | Behavior |
 | --- | --- |
-| `/card card_id:…` | Type a name and select a suggestion, or enter a 1–8 digit passcode, to display card details and artwork |
+| `/card card:…` | Type a name and select a suggestion, or enter a 1–8 digit passcode, to display card details and artwork |
 | `/hello` or `/hello name:Yugi` | Sends a private greeting |
 | `/help` | Privately lists loaded commands and explains card lookup and alternate artwork controls |
 
@@ -59,14 +59,14 @@ navigation, requester-only buttons, and their two-minute expiration.
 
 ### Card lookup and alternate artwork
 
-`/card` uses the required `card_id` option for both name autocomplete and direct
+`/card` uses the required `card` option for both name autocomplete and direct
 passcode entry:
 
-- **Search by name:** type `/card`, select `card_id`, then enter at least two
+- **Search by name:** type `/card`, select `card`, then enter at least two
   letters of a card name, such as `Dark Magician`. Choose a card from the
   autocomplete suggestions before sending the command. Each suggestion shows
   the card's name and passcode; selecting it submits the passcode automatically.
-- **Enter a passcode:** type `/card card_id:08379983` to look up Lunalight Gold Leo
+- **Enter a passcode:** type `/card card:08379983` to look up Lunalight Gold Leo
   directly. Passcodes must contain 1–8 digits; leading zeroes are supported.
   You can submit a passcode without choosing a suggestion.
 

@@ -23,9 +23,9 @@ export async function execute(interaction) {
     .addFields(
       {
         name: 'Look up a card',
-        value: 'Use `/card card_id:08379983` to look up Lunalight Gold Leo. '
+        value: 'Use `/card card:08379983` to look up Lunalight Gold Leo. '
           + 'Enter a 1–8 digit card passcode; leading zeroes are supported. '
-          + 'Or type at least two letters of a card name in card_id and select an autocomplete suggestion. '
+          + 'Or type at least two letters of a card name in card and select an autocomplete suggestion. '
           + 'Deckard displays the card details and artwork when available.',
       },
       {

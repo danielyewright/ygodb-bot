@@ -60,7 +60,7 @@ test('autocomplete fails gracefully for API errors, malformed data, and timeouts
   ]) {
     let reply;
     await autocomplete({
-      options: { getFocused: () => ({ name: 'card_id', value: 'Wizard' }) },
+      options: { getFocused: () => ({ name: 'card', value: 'Wizard' }) },
       respond: async choices => { reply = choices; },
     }, query => autocompleteCards(query, { request, cache: new Map() }));
     assert.deepEqual(reply, []);
@@ -70,11 +70,11 @@ test('autocomplete fails gracefully for API errors, malformed data, and timeouts
 test('command schema enables names and selections still execute by passcode', async () => {
   const option = data.toJSON().options[0];
   assert.equal(option.autocomplete, true);
-  assert.equal(option.name, 'card_id');
+  assert.equal(option.name, 'card');
   assert.equal(option.max_length, 100);
   let suggestions;
   await autocomplete({
-    options: { getFocused: () => ({ name: 'card_id', value: 'Lunalight' }) },
+    options: { getFocused: () => ({ name: 'card', value: 'Lunalight' }) },
     respond: async choices => { suggestions = choices; },
   }, async () => [{ name: 'Lunalight Gold Leo · 08379983', value: '8379983' }]);
   let selected;

@@ -110,13 +110,13 @@ test('embeds map native fields for monsters, XYZ, link, pendulum, and spells', (
 
 test('command defines required passcode input, defers before lookup, and attaches the image', async () => {
   assert.equal(data.toJSON().options.length, 1);
-  assert.equal(data.toJSON().options[0].name, 'card_id');
+  assert.equal(data.toJSON().options[0].name, 'card');
   assert.equal(data.toJSON().options[0].required, true);
   let deferred = false;
   let reply;
   await execute({
     deferReply: async () => { deferred = true; },
-    options: { getString: name => { assert.equal(name, 'card_id'); return ' 08379983 '; } },
+    options: { getString: name => { assert.equal(name, 'card'); return ' 08379983 '; } },
     editReply: async payload => { reply = payload; },
   }, async query => {
     assert.equal(deferred, true);

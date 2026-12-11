@@ -9,7 +9,7 @@ export const data = new SlashCommandBuilder()
   .setName('card')
   .setDescription('Find a Yu-Gi-Oh! card by name or passcode.')
   .addStringOption(option => option
-    .setName('card_id')
+    .setName('card')
     .setDescription('Type a card name and select a suggestion, or enter a passcode.')
     .setAutocomplete(true)
     .setRequired(true)
@@ -19,7 +19,7 @@ export const data = new SlashCommandBuilder()
 export async function autocomplete(interaction, suggest = autocompleteCards) {
   const focused = interaction.options.getFocused(true);
   let choices = [];
-  if (focused.name === 'card_id') {
+  if (focused.name === 'card') {
     try {
       choices = await suggest(focused.value);
     }
@@ -132,7 +132,7 @@ function collectArtworkButtons(message, interaction, result, loadArtwork) {
 
 export async function execute(interaction, lookup = searchCard, loadArtwork = loadCardArtwork) {
   await interaction.deferReply();
-  const cardId = interaction.options.getString('card_id', true).trim();
+  const cardId = interaction.options.getString('card', true).trim();
   if (!/^\d{1,8}$/.test(cardId)) {
     await interaction.editReply({ content: 'Select a card from the suggestions, or enter a 1–8 digit passcode.' });
     return;
