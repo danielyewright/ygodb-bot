@@ -3,17 +3,32 @@ import {
   ComponentType, EmbedBuilder, MessageFlags, SlashCommandBuilder,
 } from 'discord.js';
 import { logger } from '../logger.js';
-import { loadCardArtwork, searchCard } from '../utils/cards.js';
+import { autocompleteCards, loadCardArtwork, searchCard } from '../utils/cards.js';
 
 export const data = new SlashCommandBuilder()
   .setName('card')
-  .setDescription('Look up a Yu-Gi-Oh! card by its passcode.')
+  .setDescription('Find a Yu-Gi-Oh! card by name or passcode.')
   .addStringOption(option => option
     .setName('card_id')
-    .setDescription('Card passcode (1–8 digits).')
+    .setDescription('Type a card name and select a suggestion, or enter a passcode.')
+    .setAutocomplete(true)
     .setRequired(true)
     .setMinLength(1)
-    .setMaxLength(8));
+    .setMaxLength(100));
+
+export async function autocomplete(interaction, suggest = autocompleteCards) {
+  const focused = interaction.options.getFocused(true);
+  let choices = [];
+  if (focused.name === 'card_id') {
+    try {
+      choices = await suggest(focused.value);
+    }
+    catch (error) {
+      logger.warn('Card autocomplete failed', { error: error.message });
+    }
+  }
+  await interaction.respond(choices);
+}
 
 export function cardEmbed(card) {
   const embed = new EmbedBuilder()
@@ -119,7 +134,7 @@ export async function execute(interaction, lookup = searchCard, loadArtwork = lo
   await interaction.deferReply();
   const cardId = interaction.options.getString('card_id', true).trim();
   if (!/^\d{1,8}$/.test(cardId)) {
-    await interaction.editReply({ content: 'Card passcodes must contain 1–8 digits.' });
+    await interaction.editReply({ content: 'Select a card from the suggestions, or enter a 1–8 digit passcode.' });
     return;
   }
   try {

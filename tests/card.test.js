@@ -141,7 +141,7 @@ test('command handles invalid passcodes, no matches, and network failures', asyn
       if (scenario === 'failed') throw new Error('Network failure');
       return null;
     });
-    assert.match(reply.content, scenario === 'invalid' ? /passcodes must contain/ : scenario === 'missing' ? /No card found/ : /unavailable/);
+    assert.match(reply.content, scenario === 'invalid' ? /Select a card from the suggestions/ : scenario === 'missing' ? /No card found/ : /unavailable/);
   }
 });
 

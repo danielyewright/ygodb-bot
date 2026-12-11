@@ -5,6 +5,7 @@ import { logger } from '../logger.js';
 
 const cacheDirectory = new URL('../.cache/cards/', import.meta.url);
 let requestQueue = Promise.resolve();
+const suggestionCache = new Map();
 
 async function request(url) {
   const pending = requestQueue.then(async () => {
@@ -37,6 +38,46 @@ function apiBaseUrl(options) {
   }
   if (!baseUrl.pathname.endsWith('/')) baseUrl.pathname += '/';
   return baseUrl;
+}
+
+export async function autocompleteCards(query, options = {}) {
+  query = String(query).trim();
+  if (!query || query.length > 100) return [];
+  if (/^\d{1,8}$/.test(query)) {
+    return [{ name: `Look up passcode ${query.padStart(8, '0')}`, value: query }];
+  }
+  if (query.length < 2) return [];
+  const baseUrl = apiBaseUrl(options);
+  const cache = options.cache ?? suggestionCache;
+  const key = `${baseUrl.href}\n${query.toLowerCase()}`;
+  const cached = cache.get(key);
+  if (cached && cached.expiresAt > Date.now()) return cached.choices;
+
+  const url = new URL('cards', baseUrl);
+  url.searchParams.set('name', query);
+  url.searchParams.set('limit', '25');
+  const get = options.request ?? fetch;
+  const response = await get(url, { signal: AbortSignal.timeout(1500) });
+  if (!response.ok) throw new Error(`Card autocomplete returned HTTP ${response.status}`);
+  const cards = await response.json();
+  if (!Array.isArray(cards)) throw new Error('Invalid card autocomplete response');
+  const unique = new Map();
+  for (const card of cards) {
+    if (!Number.isSafeInteger(card?.id) || card.id < 0 || card.id > 99999999 ||
+        typeof card.name !== 'string' || !card.name.trim()) continue;
+    unique.set(card.id, card);
+  }
+  const choices = [...unique.values()]
+    .sort((a, b) => Number(b.name.toLowerCase() === query.toLowerCase())
+      - Number(a.name.toLowerCase() === query.toLowerCase()) || a.name.localeCompare(b.name))
+    .slice(0, 25)
+    .map(card => {
+      const suffix = ` · ${String(card.id).padStart(8, '0')}`;
+      return { name: card.name.slice(0, 100 - suffix.length) + suffix, value: String(card.id) };
+    });
+  if (cache.size >= 100) cache.delete(cache.keys().next().value);
+  cache.set(key, { expiresAt: Date.now() + 60000, choices });
+  return choices;
 }
 
 export async function searchCard(query, options = {}) {

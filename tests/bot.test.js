@@ -17,6 +17,7 @@ test('command failures use the appropriate response for each acknowledgement sta
   for (const state of ['fresh', 'deferred', 'replied', 'both']) {
     const calls = [];
     const interaction = {
+      isAutocomplete: () => false,
       isChatInputCommand: () => true,
       commandName: 'failing',
       client: { commands: new Map([['failing', {
@@ -39,6 +40,7 @@ test('command failures use the appropriate response for each acknowledgement sta
 test('unknown commands and rejected error replies are contained', async () => {
   let attempts = 0;
   await execute({
+    isAutocomplete: () => false,
     isChatInputCommand: () => true,
     commandName: 'missing',
     client: { commands: new Map() },
@@ -48,7 +50,7 @@ test('unknown commands and rejected error replies are contained', async () => {
     },
   });
   assert.equal(attempts, 1);
-  await execute({ isChatInputCommand: () => false });
+  await execute({ isAutocomplete: () => false, isChatInputCommand: () => false });
 });
 
 test('event boundary catches synchronous throws and asynchronous rejections', async () => {
