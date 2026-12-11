@@ -53,8 +53,21 @@ Inside a container, `localhost` refers to that container. Use
 `host.docker.internal` to reach servers on the Docker host; Compose includes the
 host-gateway mapping for Linux as well. Host services must listen on an interface
 reachable from Docker. If the API or images run elsewhere, use their reachable
-URLs instead. `YGODB_IMAGE_BASE_URL` is the fallback for failed `ygodb.com` image
-requests.
+URLs instead.
+
+For the hosted production API and image server, replace the two endpoint values
+in `.env` with:
+
+```dotenv
+YGODB_API_BASE_URL=https://ygodb-api.danielywright.cloud/api/
+YGODB_IMAGE_BASE_URL=https://ygodb.danielywright.cloud/images/cards/
+```
+
+`YGODB_IMAGE_BASE_URL` allows images returned directly from its configured origin
+and provides a fallback directory for failed `ygodb.com` image requests. The API
+and image server can use separate domains. These public HTTPS endpoints do not
+need the `extra_hosts` host-gateway mapping; it can be removed when no host-local
+services are used.
 
 Compose loads `.env` into the container and forces `NODE_ENV=production`.
 The `.env` file is excluded from the image build and remains ignored by Git.
@@ -131,7 +144,7 @@ working directory.
 | `CLIENT_ID` | Discord application ID | Required for command deployment/deletion |
 | `GUILD_ID` | Development server ID | Required for guild deployment/deletion |
 | `YGODB_API_BASE_URL` | Base URL for the YGODB API | `http://localhost:8000/api/` |
-| `YGODB_IMAGE_BASE_URL` | Fallback directory for failed `ygodb.com` images | `http://localhost:5173/images/cards/` |
+| `YGODB_IMAGE_BASE_URL` | Allowed image-server origin and fallback directory for failed `ygodb.com` images | `http://localhost:5173/images/cards/` |
 | `CARD_ARTWORK_TIMEOUT_SECONDS` | Artwork button inactivity timeout in whole seconds | `120` (two minutes) |
 | `NODE_ENV` | Set to `production` to disable console logging | File logging remains enabled |
 
@@ -294,11 +307,19 @@ Other supported optional fields include `spell_trap_type`, `rank`,
 `link_rating`, `link_arrows`, `pendulum_scale`, and `pendulum_text`.
 Missing cards should return HTTP 404.
 
-Image URLs can be relative to the API base URL, on the API's origin, or HTTPS
-URLs on `ygodb.com` or `images.ygoprodeck.com`. If a `ygodb.com` image fails,
-Deckard retries its filename under `YGODB_IMAGE_BASE_URL`. For example,
-`https://ygodb.com/images/cards/8379983.jpg` falls back to
-`http://localhost:5173/images/cards/8379983.jpg`.
+Image URLs can be relative to the API base URL, on the API's origin, on the origin
+configured by `YGODB_IMAGE_BASE_URL`, or HTTPS URLs on `ygodb.com` or
+`images.ygoprodeck.com`. An origin includes the scheme, hostname, and port.
+
+With the production configuration above, an API response containing
+`https://ygodb.danielywright.cloud/images/cards/8379983.jpg` is accepted and
+downloaded directly, even though the API uses a different domain. Other image
+hosts remain disallowed unless they match one of the allowed origins.
+
+If a legacy `https://ygodb.com/images/cards/8379983.jpg` request fails, Deckard
+retries its filename under `YGODB_IMAGE_BASE_URL`: in production, this becomes
+`https://ygodb.danielywright.cloud/images/cards/8379983.jpg`; with the local default,
+it becomes `http://localhost:5173/images/cards/8379983.jpg`.
 
 Card data is cached for 24 hours in `.cache/cards/`. Successful images are
 cached by source URL, including fallback images. The cache directory is ignored
