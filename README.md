@@ -145,7 +145,7 @@ working directory.
 | `GUILD_ID` | Development server ID | Required for guild deployment/deletion |
 | `YGODB_API_BASE_URL` | Base URL for the YGODB API | `http://localhost:8000/api/` |
 | `YGODB_IMAGE_BASE_URL` | Allowed image-server origin and fallback directory for failed `ygodb.com` images | `http://localhost:5173/images/cards/` |
-| `CARD_ARTWORK_TIMEOUT_SECONDS` | Artwork button inactivity timeout in whole seconds | `120` (two minutes) |
+| `CARD_ARTWORK_TIMEOUT_SECONDS` | Artwork and banlist page button inactivity timeout in whole seconds | `120` (two minutes) |
 | `NODE_ENV` | Set to `production` to disable console logging | File logging remains enabled |
 
 Both base URLs accept an optional trailing slash. They must be HTTP or HTTPS URLs
@@ -356,8 +356,28 @@ variable is required. Choose one of these subcommands:
   1–8 digit passcode directly. Omit `format` to show both TCG and OCG.
 
 `current`, `list`, and `snapshot` show **10 results per page**, starting at page 1.
-Run the lookup again with `page:2`, `page:3`, and so on to browse. Current and
-snapshot lookups show the total page count; an empty page reports no entries.
+Use the **Previous** and **Next** buttons to browse without rerunning the command.
+The optional `page` argument still lets you start on a specific page, such as
+`/banlist current format:TCG page:2`. `/banlist card` has no pagination buttons.
+
+- **Previous** is disabled on page 1; **Next** is disabled when no later page exists.
+  Navigation stops at the boundaries instead of wrapping. Single-page or empty
+  first-page results have both buttons disabled.
+- Only the user who ran the lookup can use its controls. Other users receive a
+  private prompt to run their own `/banlist` command.
+- Each requester click resets the inactivity timer. Both buttons disable after
+  the configured interval without a requester click; other users cannot extend it.
+- The timer uses `CARD_ARTWORK_TIMEOUT_SECONDS`, shared with `/card` artwork
+  controls. The default is **120 seconds (two minutes)**. For five minutes, set
+  `CARD_ARTWORK_TIMEOUT_SECONDS=300` in `.env` and restart Deckard (or recreate
+  the Compose service after changing its environment). No command re-registration
+  is needed for timeout changes.
+
+Once the controls expire, rerun the lookup to start a new session. A `current`
+lookup stays on its original snapshot while browsing, even if a newer banlist
+takes effect during the session.
+
+Current and snapshot lookups show the total page count; an empty page reports no entries.
 Snapshots display their official source link and fetch time when available.
 Unresolved entries keep their source names even when a card passcode could not
 be matched.
@@ -440,7 +460,7 @@ when a new feature needs them.
 
 ```sh
 npm run lint
-node --test tests/bot.test.js tests/card.test.js tests/artwork.test.js tests/autocomplete.test.js tests/config.test.js tests/banlist.test.js
+node --test tests/bot.test.js tests/card.test.js tests/artwork.test.js tests/autocomplete.test.js tests/config.test.js tests/banlist.test.js tests/banlist-pagination.test.js
 ```
 
 The lint script applies ESLint fixes. Tests cover loaders, interaction error
