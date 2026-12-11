@@ -1,7 +1,11 @@
-import { EmbedBuilder, SlashCommandBuilder, escapeMarkdown } from 'discord.js';
+import {
+  ActionRowBuilder, ButtonBuilder, ButtonStyle, ComponentType,
+  EmbedBuilder, MessageFlags, SlashCommandBuilder, escapeMarkdown,
+} from 'discord.js';
 import { autocompleteCards } from '../utils/cards.js';
 import { BANLIST_PAGE_SIZE, lookupBanlist, restrictionText } from '../utils/banlists.js';
 import { logger } from '../logger.js';
+import { getArtworkTimeoutMs } from '../utils/config.js';
 
 const formats = [{ name: 'TCG', value: 'TCG' }, { name: 'OCG', value: 'OCG' }];
 const formatOption = (option, required = false) => option.setName('format')
@@ -64,7 +68,7 @@ export function banlistEmbed(query, result) {
       .setDescription(result.length ? result.slice(0, BANLIST_PAGE_SIZE).map(row =>
         `**#${row.id} • ${row.format} • ${row.effective_date}** — ${row.entry_count} entries, ${row.unmatched_count} unresolved`).join('\n')
         : 'No snapshots on this page.')
-      .setFooter({ text: `Page ${query.page} • Use /banlist snapshot id:<id> to view entries. Request the next page for more snapshots.` });
+      .setFooter({ text: `Page ${query.page} • Use Previous/Next to browse; /banlist snapshot id:<id> opens entries.` });
   }
   else {
     const { snapshot, entries, total } = result;
@@ -81,9 +85,91 @@ export function banlistEmbed(query, result) {
         snapshot.unmatched_count ? 'Unresolved entries can prevent the API from determining whether unlisted cards are Unlimited.' : null,
         source ? `[Official source](${source})` : null,
       ].filter(Boolean).join('\n').slice(0, 1024) })
-      .setFooter({ text: `Page ${query.page} of ${Math.max(1, Math.ceil(total / BANLIST_PAGE_SIZE))} • Change page to browse. Snapshot dates determine when restrictions take effect.` });
+      .setFooter({ text: `Page ${query.page} of ${Math.max(1, Math.ceil(total / BANLIST_PAGE_SIZE))} • Use Previous/Next to browse. Snapshot dates determine when restrictions take effect.` });
   }
   return embed;
+}
+
+function pageButtons(page, hasNext, expired = false) {
+  return new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId('banlist:previous').setLabel('Previous')
+      .setStyle(ButtonStyle.Secondary).setDisabled(expired || page <= 1),
+    new ButtonBuilder().setCustomId('banlist:next').setLabel('Next')
+      .setStyle(ButtonStyle.Secondary).setDisabled(expired || !hasNext),
+  );
+}
+
+async function hasNextPage(query, result, lookup) {
+  if (query.page >= 100000) return false;
+  if (query.type !== 'list') return query.page * BANLIST_PAGE_SIZE < result.total;
+  if (result.length < BANLIST_PAGE_SIZE) return false;
+  const next = await lookup({ ...query, page: query.page + 1 });
+  if (next == null) throw new Error('Banlist snapshot index unavailable');
+  return next.length > 0;
+}
+
+function pageReply(query, result, hasNext) {
+  return { embeds: [banlistEmbed(query, result)],
+    components: query.type === 'card' ? [] : [pageButtons(query.page, hasNext)],
+    allowedMentions: { parse: [] } };
+}
+
+function collectPages(message, interaction, initialQuery, initialResult, initialHasNext, lookup) {
+  const timeout = getArtworkTimeoutMs();
+  const collector = message.createMessageComponentCollector({
+    componentType: ComponentType.Button, time: timeout,
+    filter: button => ['banlist:previous', 'banlist:next'].includes(button.customId),
+  });
+  // Keep a current-list session on its original snapshot if a new list takes effect.
+  let query = initialQuery.type === 'current'
+    ? { ...initialQuery, type: 'snapshot', id: initialResult.snapshot.id } : { ...initialQuery };
+  let hasNext = initialHasNext;
+  let expired = false;
+  let pending = Promise.resolve();
+  collector.on('collect', async button => {
+    try {
+      if (button.user.id !== interaction.user.id) {
+        await button.reply({ content: 'Run /banlist to browse your own results.', flags: MessageFlags.Ephemeral });
+        return;
+      }
+      if (!expired) collector.resetTimer({ time: timeout });
+      await button.deferUpdate();
+      pending = pending.catch(() => undefined).then(async () => {
+        if (expired) return;
+        const previous = button.customId === 'banlist:previous';
+        if ((previous && query.page <= 1) || (!previous && !hasNext)) return;
+        const nextQuery = { ...query, page: query.page + (previous ? -1 : 1) };
+        const result = await lookup(nextQuery);
+        if (result == null) throw new Error('Banlist page no longer available');
+        const nextAvailable = await hasNextPage(nextQuery, result, lookup);
+        await button.editReply(pageReply(nextQuery, result, nextAvailable));
+        query = nextQuery;
+        hasNext = nextAvailable;
+      });
+      await pending;
+    }
+    catch (error) {
+      logger.error('Banlist page navigation failed', { error: error.message, stack: error.stack });
+      try {
+        const payload = { content: 'Unable to load that banlist page. Please try again.', flags: MessageFlags.Ephemeral };
+        if (button.replied || button.deferred) await button.followUp(payload);
+        else await button.reply(payload);
+      }
+      catch (replyError) {
+        logger.warn('Unable to send banlist navigation error', { error: replyError.message });
+      }
+    }
+  });
+  collector.on('end', async () => {
+    expired = true;
+    try {
+      await pending.catch(() => undefined);
+      await message.edit({ components: [pageButtons(query.page, hasNext, true)] });
+    }
+    catch (error) {
+      logger.warn('Unable to disable banlist buttons', { error: error.message });
+    }
+  });
 }
 
 export async function execute(interaction, lookup = lookupBanlist) {
@@ -101,9 +187,15 @@ export async function execute(interaction, lookup = lookupBanlist) {
       }
     }
     const result = await lookup(query);
-    await interaction.editReply(result == null
-      ? { content: type === 'card' ? 'Card not found. Check the passcode.' : 'No banlist found for this lookup.' }
-      : { embeds: [banlistEmbed(query, result)], allowedMentions: { parse: [] } });
+    if (result == null) {
+      await interaction.editReply({ content: type === 'card' ? 'Card not found. Check the passcode.' : 'No banlist found for this lookup.' });
+      return;
+    }
+    const hasNext = type !== 'card' && await hasNextPage(query, result, lookup);
+    const message = await interaction.editReply(pageReply(query, result, hasNext));
+    if (type !== 'card' && (query.page > 1 || hasNext)) {
+      collectPages(message, interaction, query, result, hasNext, lookup);
+    }
   }
   catch (error) {
     logger.error('Banlist lookup failed', { error: error.message, stack: error.stack });

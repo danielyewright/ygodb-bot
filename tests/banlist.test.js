@@ -101,14 +101,17 @@ test('embeds preserve unknown reasons, unresolved entries, source dates, and pag
 });
 
 function interaction(type, values = {}) {
-  const state = { deferred: false, replies: [] };
+  const state = { deferred: false, replies: [], user: { id: 'owner' } };
   state.deferReply = async () => { state.deferred = true; };
   state.options = {
     getSubcommand: () => type,
     getString: key => values[key] ?? null,
     getInteger: key => values[key] ?? null,
   };
-  state.editReply = async payload => { state.replies.push(payload); };
+  state.editReply = async payload => {
+    state.replies.push(payload);
+    return { createMessageComponentCollector: () => ({ on: () => undefined }) };
+  };
   return state;
 }
 
