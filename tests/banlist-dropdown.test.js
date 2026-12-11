@@ -13,7 +13,7 @@ function result(query) {
       allowed_copies: { forbidden: 0, limited: 1, semi_limited: 2 }[query.status] ?? 0 }] : [] };
 }
 
-async function session(values = {}, lookup = async query => result(query)) {
+async function session(values = {}, lookup = async query => result(query), type = 'current') {
   const handlers = {};
   const replies = [];
   const requests = [];
@@ -32,9 +32,9 @@ async function session(values = {}, lookup = async query => result(query)) {
   await execute({
     user: { id: 'owner' }, deferReply: async () => undefined,
     options: {
-      getSubcommand: () => 'current',
+      getSubcommand: () => type,
       getString: name => ({ format: 'TCG', ...values })[name] ?? null,
-      getInteger: name => name === 'page' ? values.page ?? 1 : null,
+      getInteger: name => name === 'page' ? values.page ?? 1 : name === 'id' ? values.id ?? 7 : null,
     },
     editReply: async payload => { replies.push(payload); return message; },
   }, async query => {
@@ -153,4 +153,85 @@ test('a page click queued during a status change uses the new filtered page coun
   assert.deepEqual(state.requests.map(query => [query.status, query.page]), [[undefined, 1], ['limited', 1], ['limited', 2]]);
   assert.equal(selected(state.replies.at(-1)), 'limited');
   assert.equal(buttons(state.replies.at(-1))[1].disabled, true);
+});
+
+const formatMenu = reply => reply.components[2].toJSON().components[0];
+const selectedFormat = reply => formatMenu(reply).options.find(option => option.default).value;
+const formatResult = query => ({ ...result(query),
+  snapshot: { ...snapshot, format: query.format, id: query.format === 'OCG' ? 8 : 7 } });
+
+test('format dropdown appears only on current-list sessions', async () => {
+  const current = await session();
+  assert.deepEqual(formatMenu(current.replies[0]).options.map(option => option.value), ['TCG', 'OCG']);
+  assert.equal(selectedFormat(current.replies[0]), 'TCG');
+  assert.equal(current.config.filter({ customId: 'banlist:format', componentType: ComponentType.StringSelect }), true);
+  for (const type of ['snapshot', 'list', 'card']) {
+    const state = await session({ card: '1' }, type === 'snapshot' ? async query => result(query) : async () => [], type);
+    const rows = state.replies[0].components;
+    assert.ok(rows.every(row => row.toJSON().components.every(component => component.custom_id !== 'banlist:format')));
+    if (state.config) {
+      assert.equal(state.config.filter({ customId: 'banlist:format', componentType: ComponentType.StringSelect }), false);
+    }
+  }
+});
+
+test('switching format preserves status, resets the page, and pins navigation to the new snapshot', async () => {
+  const state = await session({ page: 2, status: 'limited' }, async query => formatResult(query));
+  const change = state.interaction('banlist:format', 'OCG');
+  await state.handlers.collect(change.value);
+  assert.equal(change.value.deferred, true);
+  assert.deepEqual(state.requests.at(-1), { type: 'current', format: 'OCG', status: 'limited', page: 1 });
+  assert.equal(selectedFormat(state.replies.at(-1)), 'OCG');
+  assert.equal(selected(state.replies.at(-1)), 'limited');
+  assert.match(state.replies.at(-1).embeds[0].toJSON().title, /OCG.*#8/);
+  await state.handlers.collect(state.interaction('banlist:next').value);
+  assert.deepEqual(state.requests.at(-1), { type: 'snapshot', id: 8, format: 'OCG', status: 'limited', page: 2 });
+  assert.equal(selectedFormat(state.replies.at(-1)), 'OCG');
+  await state.handlers.collect(state.interaction('banlist:status', 'forbidden').value);
+  assert.equal(state.requests.at(-1).id, 8);
+  assert.equal(selectedFormat(state.replies.at(-1)), 'OCG');
+  await state.handlers.collect(state.interaction('banlist:format', 'TCG').value);
+  assert.deepEqual(state.requests.at(-1), { type: 'current', format: 'TCG', status: 'forbidden', page: 1 });
+  assert.equal(selectedFormat(state.replies.at(-1)), 'TCG');
+  assert.deepEqual(buttons(state.replies.at(-1)).map(button => button.disabled), [true, true]);
+  assert.equal(formatMenu(state.replies.at(-1)).disabled, false);
+});
+
+test('format dropdown validates selections, restricts the requester, and shares timeout expiration', async () => {
+  const state = await session({}, async query => formatResult(query));
+  for (const [format, user] of [['OCG', 'other'], ['MasterDuel', 'owner']]) {
+    const invalid = state.interaction('banlist:format', format, user);
+    await state.handlers.collect(invalid.value);
+    assert.equal(invalid.responses[0].flags, MessageFlags.Ephemeral);
+  }
+  assert.equal(state.requests.length, 1);
+  assert.deepEqual(state.resets, []);
+  await state.handlers.collect(state.interaction('banlist:format', 'OCG').value);
+  assert.deepEqual(state.resets, [state.config.time]);
+  await state.handlers.end();
+  assert.ok(state.replies.at(-1).components.every(row => row.toJSON().components.every(component => component.disabled)));
+  const count = state.requests.length;
+  await state.handlers.collect(state.interaction('banlist:format', 'TCG').value);
+  assert.equal(state.requests.length, count);
+  assert.equal(state.resets.length, 1);
+});
+
+test('a missing format snapshot keeps the old format selected and allows retry', async () => {
+  let missing = true;
+  const state = await session({}, async query => {
+    if (query.type === 'current' && query.format === 'OCG' && missing) {
+      missing = false;
+      return null;
+    }
+    return formatResult(query);
+  });
+  const change = state.interaction('banlist:format', 'OCG');
+  await state.handlers.collect(change.value);
+  assert.equal(change.responses[0].flags, MessageFlags.Ephemeral);
+  assert.equal(selectedFormat(state.replies.at(-1)), 'TCG');
+  await state.handlers.collect(state.interaction('banlist:next').value);
+  assert.equal(state.requests.at(-1).id, 7);
+  await state.handlers.collect(state.interaction('banlist:format', 'OCG').value);
+  assert.equal(selectedFormat(state.replies.at(-1)), 'OCG');
+  assert.equal(state.requests.at(-1).page, 1);
 });

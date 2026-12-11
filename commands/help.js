@@ -45,6 +45,7 @@ export async function execute(interaction) {
           + '`/banlist list` shows snapshot IDs; `/banlist snapshot id:1` opens one. '
           + 'Add status:Forbidden, Limited, or Semi-limited to current/snapshot lookups to filter cards. '
           + 'Use their dropdown to switch status; changing it returns to page one. '
+          + 'Current lists also have a TCG/OCG dropdown that keeps your status filter and resets to page one. '
           + 'Browse 10 results at a time with Previous/Next buttons or the optional page number. '
           + `Requester clicks reset the ${duration} inactivity timeout. `
           + '`/banlist card card:08379983` checks both formats; card names support autocomplete. '
