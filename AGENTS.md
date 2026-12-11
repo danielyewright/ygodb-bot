@@ -1,14 +1,23 @@
-# Codex Workspace Rules
+# Repository Guidelines
 
-## Stack & Language Conventions
-- Discord bot using plain JavaScript. Never generate TypeScript files, interfaces, or type annotations.
+## Tech Stack & Scope
+- **Runtime:** Node.js (ES Modules / Plain JavaScript — update if using TypeScript)
+- **Framework:** `discord.js` (v14+)
+- **Ignore:** Never read `node_modules/`, lockfiles, `.env`, or local database/log files.
 
-## Context & File Reading
-- Never scan the full repository. Only inspect files explicitly named or directly imported by the target component/endpoint.
+## Project Structure
+- `src/commands/` — Slash command definitions (`SlashCommandBuilder`) and `execute(interaction)` handlers.
+- `src/events/` — Discord client event listeners (`Events.InteractionCreate`, `Events.ClientReady`, etc.).
+- `src/utils/` — Shared helpers, embeds, cooldowns, and API/database wrappers.
+- `src/deploy-commands.js` — Script for registering application slash commands via REST.
 
-## Terminal & Docker Execution
-- Run targeted tests instead of the entire test suite.
+## Discord.js Conventions
+- **v14 Standards:** Use `EmbedBuilder`, `ActionRowBuilder`, `ButtonBuilder`, `Events`, `GatewayIntentBits`, and `MessageFlags.Ephemeral` (avoid deprecated `ephemeral: true` if on v14.17+).
+- **Interaction Safety:** Always acknowledge interactions within 3 seconds. If an operation takes longer, call `await interaction.deferReply()` first and use `interaction.editReply()`.
+- **Error Handling:** Wrap command executions in `try/catch`. Check `interaction.replied || interaction.deferred` before responding with an error message so the bot never crashes on `InteractionAlreadyReplied`.
+- **Intents:** Only request `GatewayIntentBits` strictly required by active features.
 
-## Workflow for Features & Fixes
-- For multi-file feature requests, list the exact files you plan to create or modify in 3–5 bullet points and wait for confirmation before writing code.
-- Keep diffs concise; do not rewrite untouched sections of a file.
+## Workflow & Token Rules
+- **Targeted Reads:** Inspect only the specific command, event, or utility file relevant to the task. Do not scan the entire `src/` tree unless refactoring cross-cutting architecture.
+- **No Unsolicited Changes:** Do not modify `package.json`, `.env.example`, or command registration scripts unless explicitly asked.
+- **Verification:** Before finishing, ensure syntax is valid (`node --check <file>`) and that new slash commands follow existing export conventions (`data` and `execute`).
