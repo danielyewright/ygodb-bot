@@ -1,0 +1,28 @@
+# Dependencies & Lockfiles
+node_modules/
+package-lock.json
+
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+
+# Logs & Runtime Output
+logs/
+*.log
+npm-debug.log*
+.cache/
+tmp/
+temp/
+
+# Local Databases / Data (if added)
+*.sqlite
+*.sqlite3
+*.db
+data/
+
+# Git & Editor Noise
+.git/
+.vscode/
+.idea/
+.DS_Store
