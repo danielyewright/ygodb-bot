@@ -1,58 +1,182 @@
-# YGODB Discord Bot
+# Deckard — YGODB Discord Bot
 
-A starter template for NodeJS (ES6) discord bots
+Deckard is a dynamic Discord bot built with Node.js ES modules and discord.js v14.
+It looks up Yu-Gi-Oh! cards through your YGODB API and displays card details and
+artwork in Discord embeds.
 
-Use Node.js 22.12 or newer and install dependencies with `npm install`.
-Set `BOT_TOKEN` in your environment (or a `.env` file in the working directory).
-Deployment also requires `CLIENT_ID`, and guild deployment requires `GUILD_ID`.
-Startup validates configuration and loads modules before connecting to Discord.
+Its presence is **Watching over the card archives**.
+The [Deckard icon](assets/deckard-icon.png) is ready to upload as the bot avatar.
 
-Commands are discovered dynamically from `commands/*.js`. Each module exports
+## Setup
+
+1. Install Node.js 22.12 or newer.
+2. Run `npm install`.
+3. Copy [.env.example](.env.example) to `.env` if you do not already have one,
+   then fill in your bot token, application ID, and development server ID.
+   Keep the real `.env` private; Git ignores it.
+4. Start your YGODB API and image server, or configure their URLs below.
+5. Invite the bot with the `bot` and `applications.commands` scopes. Give it
+   **View Channels**, **Send Messages**, **Embed Links**, and **Attach Files**.
+   Add **Send Messages in Threads** if you intend to use it in threads.
+6. Register the commands and start Deckard:
+
+```sh
+npm run commands -- --guild
+npm start
+```
+
+Use `npm run dev` for development with automatic restarts.
+
+## Configuration
+
+Environment variables can be set directly or loaded from a `.env` file in the
+working directory.
+
+| Variable | Purpose | Default / requirement |
+| --- | --- | --- |
+| `BOT_TOKEN` | Discord bot token | Required for startup and command deployment/deletion |
+| `CLIENT_ID` | Discord application ID | Required for command deployment/deletion |
+| `GUILD_ID` | Development server ID | Required for guild deployment/deletion |
+| `YGODB_API_BASE_URL` | Base URL for the YGODB API | `http://localhost:8000/api/` |
+| `YGODB_IMAGE_BASE_URL` | Fallback directory for failed `ygodb.com` images | `http://localhost:5173/images/cards/` |
+| `NODE_ENV` | Set to `production` to disable console logging | File logging remains enabled |
+
+Both base URLs accept an optional trailing slash. They must be HTTP or HTTPS URLs
+without credentials, query parameters, or fragments. No API authentication header
+is sent. `localhost` refers to the machine running Deckard.
+
+## Commands
+
+| Command | Behavior |
+| --- | --- |
+| `/card card_id:08379983` | Looks up a card by its 1–8 digit passcode and displays its details and image |
+| `/hello` or `/hello name:Yugi` | Sends a private greeting |
+| `/ping` | Sends a private Pong response |
+
+### Card lookup and alternate artwork
+
+`/card` accepts a passcode through the required `card_id` option. Leading zeroes
+are supported. Name lookup is not currently supported.
+
+The command defers its reply before fetching data, then displays the card text,
+category, monster type/traits or spell/trap subtype, attribute, archetype, and
+applicable ATK, DEF, level, rank, Link, and Pendulum details.
+
+Cards with multiple images include **Previous artwork** and **Next artwork**
+buttons. Navigation wraps around the artwork list and the embed footer shows the
+current artwork number. Only the user who requested the card can use its controls;
+the buttons disable after two minutes. Cards with one or no images have no buttons.
+
+The initial artwork prefers an image whose ID matches the card passcode.
+Alternate images reuse the same download, fallback, and caching behavior.
+Images are uploaded as Discord attachments so Discord does not need access to
+your local server. If all image sources fail, the card details remain visible with
+an image-unavailable message.
+
+### YGODB API contract
+
+With the default configuration, Deckard requests:
+
+```text
+GET http://localhost:8000/api/cards/8379983
+```
+
+The API must return a card object directly, using the YGODB `CardDetailView`
+format. For example:
+
+```json
+{
+  "id": 8379983,
+  "name": "Lunalight Gold Leo",
+  "card_category": "Monster",
+  "monster_type": "Beast-Warrior",
+  "monster_traits": ["Effect"],
+  "card_text": "The card's effect text.",
+  "attack": 600,
+  "defense": 1600,
+  "level": 4,
+  "attribute": "DARK",
+  "archetype": "Lunalight",
+  "images": [
+    {
+      "id": 8379983,
+      "card_id": 8379983,
+      "image_url": "https://ygodb.com/images/cards/8379983.jpg"
+    }
+  ]
+}
+```
+
+Other supported optional fields include `spell_trap_type`, `rank`,
+`link_rating`, `link_arrows`, `pendulum_scale`, and `pendulum_text`.
+Missing cards should return HTTP 404.
+
+Image URLs can be relative to the API base URL, on the API's origin, or HTTPS
+URLs on `ygodb.com` or `images.ygoprodeck.com`. If a `ygodb.com` image fails,
+Deckard retries its filename under `YGODB_IMAGE_BASE_URL`. For example,
+`https://ygodb.com/images/cards/8379983.jpg` falls back to
+`http://localhost:5173/images/cards/8379983.jpg`.
+
+Card data is cached for 24 hours in `.cache/cards/`. Successful images are
+cached by source URL, including fallback images. The cache directory is ignored
+by Git.
+
+## Command registration
+
+Registration is separate from bot startup. Run it when adding commands or
+changing their names, descriptions, or options. Changes to execution logic,
+presence, or artwork buttons only require a bot restart.
+
+```sh
+# Register in GUILD_ID (the default scope)
+npm run commands -- --guild
+
+# Register globally
+npm run commands -- --global
+
+# Delete all commands in the selected scope
+npm run delete -- --guild
+npm run delete -- --global
+```
+
+Guild and global registrations are independent. Deleting guild commands does not
+delete global commands.
+
+## Extending Deckard
+
+Commands are discovered from `commands/*.js` at startup. Each exports
 `data` (a `SlashCommandBuilder`) and an async `execute(interaction)` function.
-The command's declared name is used for dispatch, independently of its filename.
-For slow commands, call `await interaction.deferReply()` before the slow work,
-then use `interaction.editReply()` to finish the response. Set
-`flags: MessageFlags.Ephemeral` when deferring if the response should be private.
+Dispatch uses the declared command name rather than the filename. Invalid modules
+and duplicate command names fail startup validation.
 
 Events are discovered from `events/*.js` and export `name`, `once` (boolean),
-and `execute(...args)`. Rejected event handlers are logged centrally.
-Module discovery uses module-relative URLs, independent of the working directory.
+and `execute(...args)`. The ready event sets Deckard's presence, and
+`guildCreate` logs when it joins a server.
 
-Commands are registered only through deployment scripts, never on bot startup.
-`npm run commands -- --guild` (the default) registers commands in `GUILD_ID`;
-`npm run commands -- --global` registers them globally.
-Deletion supports the same scope flags: `npm run delete -- --guild` or
-`npm run delete -- --global`. Each replaces the selected scope's command list
-with an empty list. To remove global commands registered by earlier versions,
-explicitly run the global deletion command.
+Discovery uses module-relative URLs and does not depend on the working directory.
+Restart the bot after adding or editing modules.
 
-Run focused loader, interaction, and deployment-scope tests with
-`node --test tests/bot.test.js`. These tests do not log into Discord or register commands.
+For slow commands, call `await interaction.deferReply()` before the work and
+finish with `interaction.editReply()`. Add `flags: MessageFlags.Ephemeral`
+when replying or deferring if the response should be private. Command failures
+receive an appropriate error reply; rejected event handlers are logged centrally
+through `logger.js`.
 
-**For production use**
+The current features use only the `Guilds` gateway intent. Add other intents only
+when a new feature needs them.
 
-`npm start`
+## Verification
 
-**Development**
+```sh
+npm run lint
+node --test tests/bot.test.js tests/card.test.js tests/artwork.test.js
+```
 
-`npm run dev`
+The lint script applies ESLint fixes. Tests cover loaders, interaction error
+handling, deployment scopes, API responses, image fallback/caching, and artwork
+navigation. They use temporary caches and mocks; they do not log into Discord or
+register commands.
 
-**Reconfigure slash(/) commands**
-
-`npm run commands`
-
-**Deletes all guild slash(/) commands**
-
-`npm run delete`
-
-**Lint all files**
-
-`npm run lint`
-
-**Update node modules to latest minor release**
-
-`npm run update`
-
-**Force upgrade all node modules to latest release**
-
-`npm run upgrade`
+Dependency maintenance scripts are also available: `npm run update` updates
+within the declared dependency ranges, while `npm run upgrade` rewrites dependency
+ranges using `npm-check-updates`.
