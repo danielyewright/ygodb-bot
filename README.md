@@ -51,7 +51,11 @@ is sent. `localhost` refers to the machine running Deckard.
 | --- | --- |
 | `/card card_id:08379983` | Looks up a card by its 1–8 digit passcode and displays its details and image |
 | `/hello` or `/hello name:Yugi` | Sends a private greeting |
-| `/ping` | Sends a private Pong response |
+| `/help` | Privately lists loaded commands and explains card lookup and alternate artwork controls |
+
+`/help` builds its command list from Deckard's loaded modules, including required
+and optional inputs. It includes a `/card` passcode example and explains artwork
+navigation, requester-only buttons, and their two-minute expiration.
 
 ### Card lookup and alternate artwork
 
