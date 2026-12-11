@@ -3,6 +3,7 @@ import { apiBaseUrl } from './cards.js';
 const cache = new Map();
 export const BANLIST_PAGE_SIZE = 10;
 const labels = ['Forbidden', 'Limited', 'Semi-limited', 'Unlimited'];
+const filterCopies = { forbidden: 0, limited: 1, semi_limited: 2 };
 const reasons = {
   no_snapshot: 'No effective banlist is available.',
   unresolved_source_entries: 'The source list contains unresolved card entries.',
@@ -30,6 +31,8 @@ function snapshotValid(snapshot) {
 
 export async function lookupBanlist(query, options = {}) {
   const { type, format, id, cardId, page = 1 } = query;
+  const pageSize = options.pageSize ?? BANLIST_PAGE_SIZE;
+  if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > 100) throw new Error('Invalid banlist page size');
   if (format && !['TCG', 'OCG'].includes(format)) throw new Error('Unsupported banlist format');
   if (!Number.isSafeInteger(page) || page < 1 || page > 100000) throw new Error('Invalid banlist page');
   let path;
@@ -47,10 +50,16 @@ export async function lookupBanlist(query, options = {}) {
   }
   else if (type === 'list') {path = 'banlists';}
   else {throw new Error('Invalid banlist lookup type');}
+  if (query.status !== undefined) {
+    if (!['current', 'snapshot'].includes(type) || !Object.hasOwn(filterCopies, query.status)) {
+      throw new Error('Unsupported banlist status filter');
+    }
+    return filteredBanlist(query, options);
+  }
   const url = new URL(path, apiBaseUrl(options));
   if (type !== 'card') {
-    url.searchParams.set('offset', String((page - 1) * BANLIST_PAGE_SIZE));
-    url.searchParams.set('limit', String(BANLIST_PAGE_SIZE));
+    url.searchParams.set('offset', String((page - 1) * pageSize));
+    url.searchParams.set('limit', String(pageSize));
   }
   if (type === 'list' && format) url.searchParams.set('format', format);
   const store = options.cache ?? cache;
@@ -72,7 +81,7 @@ export async function lookupBanlist(query, options = {}) {
   else {
     valid = snapshotValid(data?.snapshot) && Array.isArray(data.entries)
       && Number.isSafeInteger(data.total) && data.total >= 0
-      && data.offset === (page - 1) * BANLIST_PAGE_SIZE && data.limit === BANLIST_PAGE_SIZE
+      && data.offset === (page - 1) * pageSize && data.limit === pageSize
       && data.entries.every(entry => entry && typeof entry.source_name === 'string'
         && Number.isInteger(entry.allowed_copies) && entry.allowed_copies >= 0 && entry.allowed_copies <= 3
         && (entry.card_id == null || Number.isSafeInteger(entry.card_id)));
@@ -81,4 +90,34 @@ export async function lookupBanlist(query, options = {}) {
   if (store.size >= 100) store.delete(store.keys().next().value);
   store.set(url.href, { data, expiresAt: Date.now() + 60000 });
   return data;
+}
+
+async function filteredBanlist(query, options) {
+  const store = options.cache ?? cache;
+  const key = `complete:${apiBaseUrl(options).href}:${query.type}:${query.type === 'current' ? query.format : query.id}`;
+  let complete = store.get(key);
+  if (!complete || complete.expiresAt <= Date.now()) {
+    const rawOptions = { ...options, pageSize: 100 };
+    const first = await lookupBanlist({ ...query, status: undefined, page: 1 }, rawOptions);
+    if (!first) return null;
+    const entries = [...first.entries];
+    for (let page = 2; page <= Math.ceil(first.total / 100); page++) {
+      const next = await lookupBanlist({ type: 'snapshot', id: first.snapshot.id, page }, rawOptions);
+      if (!next || next.snapshot.id !== first.snapshot.id || next.total !== first.total) {
+        throw new Error('Banlist snapshot changed while fetching entries');
+      }
+      entries.push(...next.entries);
+    }
+    if (entries.length !== first.total) throw new Error('Incomplete banlist snapshot response');
+    complete = { data: { snapshot: first.snapshot, entries }, expiresAt: Date.now() + 60000 };
+    const snapshotKey = `complete:${apiBaseUrl(options).href}:snapshot:${first.snapshot.id}`;
+    for (const cacheKey of new Set([key, snapshotKey])) {
+      if (store.size >= 100) store.delete(store.keys().next().value);
+      store.set(cacheKey, complete);
+    }
+  }
+  const matches = complete.data.entries.filter(entry => entry.allowed_copies === filterCopies[query.status]);
+  const offset = ((query.page ?? 1) - 1) * BANLIST_PAGE_SIZE;
+  return { snapshot: complete.data.snapshot, entries: matches.slice(offset, offset + BANLIST_PAGE_SIZE),
+    offset, limit: BANLIST_PAGE_SIZE, total: matches.length };
 }

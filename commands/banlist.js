@@ -12,16 +12,19 @@ const formatOption = (option, required = false) => option.setName('format')
   .setDescription('Banlist format.').setRequired(required).addChoices(...formats);
 const pageOption = option => option.setName('page').setDescription('Page number (10 results per page).')
   .setMinValue(1).setMaxValue(100000);
+const statusLabels = { forbidden: 'Forbidden', limited: 'Limited', semi_limited: 'Semi-limited' };
+const statusOption = option => option.setName('status').setDescription('Show only cards with this restriction.')
+  .addChoices(...Object.entries(statusLabels).map(([value, name]) => ({ name, value })));
 
 export const data = new SlashCommandBuilder()
   .setName('banlist').setDescription('Look up banlists and card restrictions.')
   .addSubcommand(command => command.setName('current').setDescription('View the current effective banlist.')
-    .addStringOption(option => formatOption(option, true)).addIntegerOption(pageOption))
+    .addStringOption(option => formatOption(option, true)).addStringOption(statusOption).addIntegerOption(pageOption))
   .addSubcommand(command => command.setName('list').setDescription('List available banlist snapshots.')
     .addStringOption(formatOption).addIntegerOption(pageOption))
   .addSubcommand(command => command.setName('snapshot').setDescription('View a specific banlist snapshot.')
     .addIntegerOption(option => option.setName('id').setDescription('Snapshot ID from /banlist list.')
-      .setRequired(true).setMinValue(1)).addIntegerOption(pageOption))
+      .setRequired(true).setMinValue(1)).addStringOption(statusOption).addIntegerOption(pageOption))
   .addSubcommand(command => command.setName('card').setDescription('Check a card’s current TCG and OCG restrictions.')
     .addStringOption(option => option.setName('card').setDescription('Search by name or enter a passcode.')
       .setRequired(true).setAutocomplete(true).setMinLength(1).setMaxLength(100))
@@ -73,14 +76,17 @@ export function banlistEmbed(query, result) {
   else {
     const { snapshot, entries, total } = result;
     const source = sourceLink(snapshot.source_url);
-    embed.setTitle(`${snapshot.format} banlist • ${snapshot.effective_date} • #${snapshot.id}`)
+    const status = query.status ? statusLabels[query.status] : null;
+    embed.setTitle(`${snapshot.format} banlist • ${snapshot.effective_date} • #${snapshot.id}${status ? ` • ${status}` : ''}`)
       .setDescription(entries.length ? entries.slice(0, BANLIST_PAGE_SIZE).map(entry => {
         const label = ['Forbidden', 'Limited', 'Semi-limited', 'Unlimited'][entry.allowed_copies];
         const passcode = entry.card_id == null ? 'unresolved card' : String(entry.card_id).padStart(8, '0');
         return `**${escapeMarkdown(entry.source_name.slice(0, 80))}** — ${label} (${entry.allowed_copies}) • ${passcode}`;
-      }).join('\n') : 'No entries on this page.')
+      }).join('\n') : `No ${status ? `${status} ` : ''}entries on this page.`)
       .addFields({ name: 'Snapshot information', value: [
-        `${total} entries • ${snapshot.unmatched_count} unresolved`,
+        status ? `${total} matching entries • ${snapshot.entry_count} entries in the complete snapshot`
+          : `${total} entries`,
+        `${snapshot.unmatched_count} unresolved entries in the complete snapshot`,
         `Fetched: ${snapshot.fetched_at ?? 'Unknown'}`,
         snapshot.unmatched_count ? 'Unresolved entries can prevent the API from determining whether unlisted cards are Unlimited.' : null,
         source ? `[Official source](${source})` : null,
@@ -178,6 +184,10 @@ export async function execute(interaction, lookup = lookupBanlist) {
     const type = interaction.options.getSubcommand();
     const query = { type, page: interaction.options.getInteger('page') ?? 1,
       format: interaction.options.getString('format') ?? undefined };
+    if (type === 'current' || type === 'snapshot') {
+      const status = interaction.options.getString('status');
+      if (status) query.status = status;
+    }
     if (type === 'snapshot') query.id = interaction.options.getInteger('id', true);
     if (type === 'card') {
       query.cardId = interaction.options.getString('card', true).trim();

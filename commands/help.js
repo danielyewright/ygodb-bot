@@ -43,6 +43,7 @@ export async function execute(interaction) {
         name: 'Banlist lookups',
         value: 'Use `/banlist current format:TCG` (or OCG) for the latest effective list. '
           + '`/banlist list` shows snapshot IDs; `/banlist snapshot id:1` opens one. '
+          + 'Add status:Forbidden, Limited, or Semi-limited to current/snapshot lookups to filter cards. '
           + 'Browse 10 results at a time with Previous/Next buttons or the optional page number. '
           + `Requester clicks reset the ${duration} inactivity timeout. `
           + '`/banlist card card:08379983` checks both formats; card names support autocomplete. '
