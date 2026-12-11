@@ -40,6 +40,22 @@ function apiBaseUrl(options) {
   return baseUrl;
 }
 
+function imageBaseUrl(options) {
+  let baseUrl;
+  try {
+    baseUrl = new URL(options.imageBaseUrl ?? process.env.YGODB_IMAGE_BASE_URL ?? 'http://localhost:5173/images/cards/');
+  }
+  catch {
+    throw new Error('YGODB_IMAGE_BASE_URL must be a valid HTTP or HTTPS base URL');
+  }
+  if (!['http:', 'https:'].includes(baseUrl.protocol) || baseUrl.username || baseUrl.password ||
+      baseUrl.search || baseUrl.hash) {
+    throw new Error('YGODB_IMAGE_BASE_URL must use HTTP or HTTPS without credentials, query parameters, or fragments');
+  }
+  if (!baseUrl.pathname.endsWith('/')) baseUrl.pathname += '/';
+  return baseUrl;
+}
+
 export async function autocompleteCards(query, options = {}) {
   query = String(query).trim();
   if (!query || query.length > 100) return [];
@@ -134,26 +150,16 @@ export async function loadCardArtwork(card, options = {}) {
   const artwork = card.images?.[artworkIndex];
   const imageUrl = artwork?.image_url;
   if (imageUrl) {
+    const imageBase = imageBaseUrl(options);
     const url = new URL(imageUrl, baseUrl);
     const sameOrigin = url.origin === baseUrl.origin;
+    const configuredImageOrigin = url.origin === imageBase.origin;
     const publicImage = url.protocol === 'https:' && ['ygodb.com', 'images.ygoprodeck.com'].includes(url.hostname);
-    if ((!sameOrigin && !publicImage) || url.username || url.password) {
+    if ((!sameOrigin && !configuredImageOrigin && !publicImage) || url.username || url.password) {
       throw new Error('Unexpected card image host');
     }
     const candidates = [url];
     if (url.hostname === 'ygodb.com' && !sameOrigin) {
-      let imageBase;
-      try {
-        imageBase = new URL(options.imageBaseUrl ?? process.env.YGODB_IMAGE_BASE_URL ?? 'http://localhost:5173/images/cards/');
-      }
-      catch {
-        throw new Error('YGODB_IMAGE_BASE_URL must be a valid HTTP or HTTPS base URL');
-      }
-      if (!['http:', 'https:'].includes(imageBase.protocol) || imageBase.username || imageBase.password ||
-          imageBase.search || imageBase.hash) {
-        throw new Error('YGODB_IMAGE_BASE_URL must use HTTP or HTTPS without credentials, query parameters, or fragments');
-      }
-      if (!imageBase.pathname.endsWith('/')) imageBase.pathname += '/';
       const fallback = new URL(url.pathname.split('/').pop(), imageBase);
       if (fallback.href !== url.href) candidates.push(fallback);
     }

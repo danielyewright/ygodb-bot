@@ -254,3 +254,27 @@ test('invalid fallback URLs are rejected without fetching an untrusted location'
     }), /YGODB_IMAGE_BASE_URL/);
   }
 });
+
+test('production API may return images directly from the configured image server', async t => {
+  const directory = await temporaryDirectory(t);
+  const imageUrl = 'https://ygodb.danielywright.cloud/images/cards/8379983.jpg';
+  const urls = [];
+  const options = {
+    directory,
+    baseUrl: 'https://ygodb-api.danielywright.cloud/api/',
+    imageBaseUrl: 'https://ygodb.danielywright.cloud/images/cards/',
+    request: async url => {
+      urls.push(url.href);
+      if (url.pathname.endsWith('cards/8379983')) {
+        return Response.json({ ...card, images: [{ id: card.id, image_url: imageUrl }] });
+      }
+      assert.equal(url.href, imageUrl);
+      return new Response(Buffer.from('production image'), { headers: { 'content-type': 'image/jpeg' } });
+    },
+  };
+  const result = await searchCard('8379983', options);
+  assert.equal(result.image.toString(), 'production image');
+  assert.equal(result.imageUnavailable, false);
+  await searchCard('8379983', options);
+  assert.equal(urls.length, 2);
+});
