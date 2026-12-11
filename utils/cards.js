@@ -23,14 +23,7 @@ function validateCard(card) {
   return card;
 }
 
-export async function searchCard(query, options = {}) {
-  const directory = options.directory ?? cacheDirectory;
-  const get = options.request ?? request;
-  query = String(query).trim();
-  if (!/^\d{1,8}$/.test(query)) {
-    throw new Error('Invalid card lookup value');
-  }
-  query = String(Number(query));
+function apiBaseUrl(options) {
   let baseUrl;
   try {
     baseUrl = new URL(options.baseUrl ?? process.env.YGODB_API_BASE_URL ?? 'http://localhost:8000/api/');
@@ -43,6 +36,18 @@ export async function searchCard(query, options = {}) {
     throw new Error('YGODB_API_BASE_URL must use HTTP or HTTPS without credentials, query parameters, or fragments');
   }
   if (!baseUrl.pathname.endsWith('/')) baseUrl.pathname += '/';
+  return baseUrl;
+}
+
+export async function searchCard(query, options = {}) {
+  const directory = options.directory ?? cacheDirectory;
+  const get = options.request ?? request;
+  query = String(query).trim();
+  if (!/^\d{1,8}$/.test(query)) {
+    throw new Error('Invalid card lookup value');
+  }
+  query = String(Number(query));
+  const baseUrl = apiBaseUrl(options);
   const key = createHash('sha256').update(`cards-v2\n${baseUrl.href}\n${query}`).digest('hex');
   const cacheFile = new URL(`${key}.json`, directory);
   let card;
@@ -70,9 +75,22 @@ export async function searchCard(query, options = {}) {
     await writeFile(cacheFile, JSON.stringify({ savedAt: Date.now(), card }));
   }
 
+  return loadCardArtwork(card, options);
+}
+
+export async function loadCardArtwork(card, options = {}) {
+  const directory = options.directory ?? cacheDirectory;
+  const get = options.request ?? request;
+  const baseUrl = apiBaseUrl(options);
+  const preferred = card.images?.findIndex(entry => entry.id === card.id) ?? -1;
+  const artworkIndex = options.artworkIndex ?? Math.max(0, preferred);
+  if (!Number.isInteger(artworkIndex) || artworkIndex < 0 ||
+      (card.images?.length ? artworkIndex >= card.images.length : artworkIndex !== 0)) {
+    throw new Error('Invalid artwork index');
+  }
   let image;
   let imageUnavailable = false;
-  const artwork = card.images?.find(entry => entry.id === card.id) ?? card.images?.[0];
+  const artwork = card.images?.[artworkIndex];
   const imageUrl = artwork?.image_url;
   if (imageUrl) {
     const url = new URL(imageUrl, baseUrl);
@@ -138,5 +156,5 @@ export async function searchCard(query, options = {}) {
       }
     }
   }
-  return { card, image, imageUnavailable };
+  return { card, image, imageUnavailable, artworkIndex };
 }

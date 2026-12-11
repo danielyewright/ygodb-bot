@@ -1,6 +1,9 @@
-import { AttachmentBuilder, EmbedBuilder, SlashCommandBuilder } from 'discord.js';
+import {
+  ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle,
+  ComponentType, EmbedBuilder, MessageFlags, SlashCommandBuilder,
+} from 'discord.js';
 import { logger } from '../logger.js';
-import { searchCard } from '../utils/cards.js';
+import { loadCardArtwork, searchCard } from '../utils/cards.js';
 
 export const data = new SlashCommandBuilder()
   .setName('card')
@@ -33,7 +36,86 @@ export function cardEmbed(card) {
   return embed;
 }
 
-export async function execute(interaction, lookup = searchCard) {
+function artworkButtons(disabled = false) {
+  return new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId('card:previous').setLabel('Previous artwork')
+      .setStyle(ButtonStyle.Secondary).setDisabled(disabled),
+    new ButtonBuilder().setCustomId('card:next').setLabel('Next artwork')
+      .setStyle(ButtonStyle.Secondary).setDisabled(disabled),
+  );
+}
+
+function artworkReply(result) {
+  const embed = cardEmbed(result.card);
+  const count = result.card.images?.length ?? 0;
+  if (count > 1) {
+    embed.setFooter({ text: `${embed.data.footer.text} • Artwork ${result.artworkIndex + 1}/${count}` });
+  }
+  const files = [];
+  if (result.image) {
+    files.push(new AttachmentBuilder(result.image, { name: 'card.jpg' }));
+    embed.setImage('attachment://card.jpg');
+  }
+  return {
+    content: result.imageUnavailable ? 'The card image is currently unavailable.' : null,
+    embeds: [embed], files, attachments: [],
+    components: count > 1 ? [artworkButtons()] : [],
+    allowedMentions: { parse: [] },
+  };
+}
+
+function collectArtworkButtons(message, interaction, result, loadArtwork) {
+  const collector = message.createMessageComponentCollector({
+    componentType: ComponentType.Button,
+    filter: button => ['card:previous', 'card:next'].includes(button.customId),
+    time: 120000,
+  });
+  let index = result.artworkIndex;
+  let pending = Promise.resolve();
+  let expired = false;
+
+  collector.on('collect', async button => {
+    try {
+      if (button.user.id !== interaction.user.id) {
+        await button.reply({ content: 'Run /card to browse artwork on your own card.', flags: MessageFlags.Ephemeral });
+        return;
+      }
+      await button.deferUpdate();
+      pending = pending.catch(() => undefined).then(async () => {
+        if (expired) return;
+        const count = result.card.images.length;
+        const next = (index + (button.customId === 'card:next' ? 1 : -1) + count) % count;
+        const artwork = await loadArtwork(result.card, { artworkIndex: next });
+        await interaction.editReply(artworkReply(artwork));
+        index = next;
+      });
+      await pending;
+    }
+    catch (error) {
+      logger.error('Artwork navigation failed', { cardId: result.card.id, error: error.message, stack: error.stack });
+      try {
+        const payload = { content: 'Unable to change artwork. Please try again.', flags: MessageFlags.Ephemeral };
+        if (button.replied || button.deferred) await button.followUp(payload);
+        else await button.reply(payload);
+      }
+      catch (replyError) {
+        logger.warn('Unable to send artwork error response', { error: replyError.message });
+      }
+    }
+  });
+  collector.on('end', async () => {
+    expired = true;
+    try {
+      await pending.catch(() => undefined);
+      await interaction.editReply({ components: [artworkButtons(true)] });
+    }
+    catch (error) {
+      logger.warn('Unable to disable artwork buttons', { cardId: result.card.id, error: error.message });
+    }
+  });
+}
+
+export async function execute(interaction, lookup = searchCard, loadArtwork = loadCardArtwork) {
   await interaction.deferReply();
   const cardId = interaction.options.getString('card_id', true).trim();
   if (!/^\d{1,8}$/.test(cardId)) {
@@ -46,16 +128,8 @@ export async function execute(interaction, lookup = searchCard) {
       await interaction.editReply({ content: 'No card found. Check the card passcode.' });
       return;
     }
-    const embed = cardEmbed(result.card);
-    const files = [];
-    if (result.image) {
-      files.push(new AttachmentBuilder(result.image, { name: 'card.jpg' }));
-      embed.setImage('attachment://card.jpg');
-    }
-    await interaction.editReply({
-      content: result.imageUnavailable ? 'The card image is currently unavailable.' : null,
-      embeds: [embed], files, allowedMentions: { parse: [] },
-    });
+    const message = await interaction.editReply(artworkReply(result));
+    if (result.card.images?.length > 1) collectArtworkButtons(message, interaction, result, loadArtwork);
   }
   catch (error) {
     logger.error('Card lookup failed', { error: error.message, stack: error.stack });
