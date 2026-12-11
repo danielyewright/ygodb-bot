@@ -1,18 +1,18 @@
-import {} from 'dotenv/config';
-import fs from 'node:fs';
-import { REST, Routes } from 'discord.js';
+import 'dotenv/config';
+import { REST } from 'discord.js';
+import { logger } from '../logger.js';
+import { loadCommands } from './loaders.js';
+import { commandScope } from './command-scope.js';
 
-const { BOT_TOKEN: token, CLIENT_ID: clientId, GUILD_ID: guildId } = process.env;
-const commands = [];
-const commandFiles = fs.readdirSync('./commands').filter(file => file.endsWith('.js'));
-
-for (const file of commandFiles) {
-  const command = await import(`../commands/${file}`);
-  commands.push(command.create());
+try {
+  const { token, scope, route } = commandScope();
+  const commands = await loadCommands();
+  if (!commands.size) throw new Error('No commands found; refusing to clear registered commands');
+  const body = [...commands.values()].map(command => command.data.toJSON());
+  await new REST().setToken(token).put(route, { body });
+  logger.info('Successfully registered commands', { scope, count: body.length });
 }
-
-const rest = new REST().setToken(token);
-
-rest.put(Routes.applicationGuildCommands(clientId, guildId), { body: commands })
-  .then(() => console.log('Successfully registered application commands.'))
-  .catch(console.error);
+catch (error) {
+  logger.error('Command deployment failed', { error: error.message, stack: error.stack });
+  process.exitCode = 1;
+}

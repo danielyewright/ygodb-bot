@@ -3,5 +3,6 @@ build
 npm-debug.log
 .nyc
 *.env
+!.env.example
 .DS_Store
 *.log

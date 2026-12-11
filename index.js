@@ -1,29 +1,19 @@
-import {} from 'dotenv/config';
-import fs from 'node:fs';
+import 'dotenv/config';
 import { Client, GatewayIntentBits } from 'discord.js';
+import { logger } from './logger.js';
+import { requireEnvironment } from './utils/config.js';
+import { loadCommands, loadEvents } from './utils/loaders.js';
 
-const client = new Client({
-  intents: [
-    GatewayIntentBits.Guilds,
-		GatewayIntentBits.GuildMessages,
-		GatewayIntentBits.MessageContent,
-		GatewayIntentBits.GuildMembers,
-  ],
-});
+const client = new Client({ intents: [GatewayIntentBits.Guilds] });
 
-const events = fs
-  .readdirSync('./events')
-  .filter(file => file.endsWith('.js'));
-
-for (let event of events) {
-  const eventFile = await import(`./events/${event}`);
-  
-  if (eventFile.once) {
-    client.once(eventFile.name, (...args) => eventFile.invoke(...args));
-  }
-  else {
-    client.on(eventFile.name, (...args) => eventFile.invoke(...args));
-  }
+try {
+  const { BOT_TOKEN } = requireEnvironment(['BOT_TOKEN']);
+  client.commands = await loadCommands();
+  await loadEvents(client);
+  await client.login(BOT_TOKEN);
 }
-
-client.login(process.env.BOT_TOKEN);
+catch (error) {
+  logger.error('Bot startup failed', { error: error.message, stack: error.stack });
+  client.destroy();
+  process.exitCode = 1;
+}
