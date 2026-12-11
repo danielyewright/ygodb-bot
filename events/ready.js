@@ -6,5 +6,5 @@ export const name = Events.ClientReady;
 
 export function execute(client) {
   logger.info('Successfully logged in', { user: client.user.tag });
-  client.user.setActivity({ name: 'economy', type: ActivityType.Watching });
+  client.user.setActivity({ name: 'over the card archives', type: ActivityType.Watching });
 }
