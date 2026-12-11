@@ -376,6 +376,27 @@ Choose the status from Discord's provided choices. Omit `status` to show all
 entries in the snapshot. The filter is not available on `list` (snapshot metadata)
 or `card` (an individual card's status).
 
+Current and snapshot results also include a **status dropdown**, so you can
+change the filter without rerunning the command:
+
+| Dropdown choice | Entries shown |
+| --- | --- |
+| All | Every entry in the selected snapshot |
+| Forbidden | Cards reported with 0 allowed copies |
+| Limited | Cards reported with 1 allowed copy |
+| Semi-limited | Cards reported with 2 allowed copies |
+
+The dropdown initially reflects the command's `status` option, or **All** when
+it is omitted. Switching status always resets the results to **page one**, updates
+the selected choice, and recalculates the page count and Previous/Next boundaries.
+For example, selecting Semi-limited while on page three of All returns to page one
+of the Semi-limited results. Selecting All removes the restriction filter.
+
+The dropdown stays enabled for single-page and empty filtered results so you can
+choose another status even when both page buttons are disabled. It is not shown
+on `list` or `card` lookups. Adding the dropdown only requires a bot restart;
+command re-registration is needed only when command definitions or options change.
+
 Deckard filters the **complete snapshot before pagination**, then displays up to
 10 matching entries per page. It does not merely hide nonmatching cards from an
 unfiltered page. The embed title identifies the selected status, and the total
@@ -399,10 +420,11 @@ restart Deckard.
 - **Previous** is disabled on page 1; **Next** is disabled when no later page exists.
   Navigation stops at the boundaries instead of wrapping. Single-page or empty
   first-page results have both buttons disabled.
-- Only the user who ran the lookup can use its controls. Other users receive a
+- Only the user who ran the lookup can use its page buttons or status dropdown. Other users receive a
   private prompt to run their own `/banlist` command.
-- Each requester click resets the inactivity timer. Both buttons disable after
-  the configured interval without a requester click; other users cannot extend it.
+- Each requester page-button click or valid dropdown selection resets the
+  inactivity timer. Both buttons and the dropdown disable after the configured
+  interval without requester activity; other users cannot extend the session.
 - The timer uses `CARD_ARTWORK_TIMEOUT_SECONDS`, shared with `/card` artwork
   controls. The default is **120 seconds (two minutes)**. For five minutes, set
   `CARD_ARTWORK_TIMEOUT_SECONDS=300` in `.env` and restart Deckard (or recreate
@@ -496,7 +518,7 @@ when a new feature needs them.
 
 ```sh
 npm run lint
-node --test tests/bot.test.js tests/card.test.js tests/artwork.test.js tests/autocomplete.test.js tests/config.test.js tests/banlist.test.js tests/banlist-pagination.test.js tests/banlist-filter.test.js
+node --test tests/bot.test.js tests/card.test.js tests/artwork.test.js tests/autocomplete.test.js tests/config.test.js tests/banlist.test.js tests/banlist-pagination.test.js tests/banlist-filter.test.js tests/banlist-dropdown.test.js
 ```
 
 The lint script applies ESLint fixes. Tests cover loaders, interaction error
