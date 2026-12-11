@@ -60,7 +60,18 @@ navigation, requester-only buttons, and their two-minute expiration.
 ### Card lookup and alternate artwork
 
 `/card` uses the required `card` option for both name autocomplete and direct
-passcode entry:
+passcode entry. The option is named `card`, replacing the former `card_id` option.
+
+Examples:
+
+| Input | What to do |
+| --- | --- |
+| `/card card:Dark Magician` | While typing the name, select **Dark Magician · 46986414** from the suggestions, then send the command |
+| `/card card:46986414` | Send directly to look up Dark Magician by passcode |
+| `/card card:08379983` | Send directly to look up Lunalight Gold Leo with a leading zero |
+
+The name example shows what to type while searching; selecting a suggestion is
+required before submitting a name. You do not need to know its passcode.
 
 - **Search by name:** type `/card`, select `card`, then enter at least two
   letters of a card name, such as `Dark Magician`. Choose a card from the
@@ -69,6 +80,10 @@ passcode entry:
 - **Enter a passcode:** type `/card card:08379983` to look up Lunalight Gold Leo
   directly. Passcodes must contain 1–8 digits; leading zeroes are supported.
   You can submit a passcode without choosing a suggestion.
+
+After updating from the old option name, re-register commands with
+`npm run commands -- --guild` (or `--global` for global registration) and restart
+the bot so Discord and Deckard both use the renamed option.
 
 Autocomplete shows up to 25 matches, prioritizing an exact name match among the
 returned results. Narrow your search if the card you want is not listed. Typing a
